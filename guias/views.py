@@ -17,7 +17,7 @@ from .forms import (
     CancelamentoForm, ComprovanteForm, DevolucaoForm, GuiaForm, UsuarioForm,
 )
 from .models import (
-    CAMINHO, EM_ANDAMENTO, NA_PREFEITURA, Anexo, Etapa, Guia, Orgao, Usuario,
+    CAMINHO, EM_ANDAMENTO, NA_PREFEITURA, Anexo, Etapa, Guia, Usuario,
 )
 
 
@@ -200,6 +200,13 @@ def so_administrador(view):
     return confere
 
 
+def administraveis(usuario):
+    """O cartório cadastra e cuida dos dois lados; a prefeitura, só dos seus."""
+    if usuario.do_cartorio:
+        return Usuario.objects.all()
+    return Usuario.objects.filter(orgao=usuario.orgao)
+
+
 def _senha_provisoria(usuario):
     # Sem 0/O e 1/l/I: ela costuma ser ditada por telefone.
     senha = get_random_string(12, "abcdefghjkmnpqrstuvwxyz23456789")
@@ -212,24 +219,16 @@ def _senha_provisoria(usuario):
 
 @so_administrador
 def usuarios(request):
-    form = UsuarioForm(request.POST or None)
-    # Alguém precisa abrir a porta da prefeitura. Só o cartório, e só enquanto não
-    # houver ninguém lá; depois, cada órgão cuida dos seus.
-    abre_prefeitura = request.user.do_cartorio and not Usuario.objects.filter(
-        orgao=Orgao.PREFEITURA
-    ).exists()
+    form = UsuarioForm(request.POST or None, quem=request.user)
     if request.method == "POST" and form.is_valid():
         novo = form.save(commit=False)
-        novo.orgao = request.user.orgao  # nunca vem do formulário
-        if abre_prefeitura and "da_prefeitura" in request.POST:
-            novo.orgao, novo.administrador = Orgao.PREFEITURA, True
+        novo.orgao = form.cleaned_data.get("orgao", request.user.orgao)
         return render(request, "senha_provisoria.html",
                       {"alvo": novo, "senha": _senha_provisoria(novo)})
     return render(request, "usuarios.html", {
         "form": form,
-        "abre_prefeitura": abre_prefeitura,
-        "usuarios": Usuario.objects.filter(orgao=request.user.orgao).order_by(
-            "-is_active", "first_name", "last_name"
+        "usuarios": administraveis(request.user).order_by(
+            "-is_active", "orgao", "first_name", "last_name"
         ),
     })
 
@@ -237,7 +236,7 @@ def usuarios(request):
 @require_POST
 @so_administrador
 def redefinir_senha(request, pk):
-    alvo = get_object_or_404(Usuario, pk=pk, orgao=request.user.orgao, is_active=True)
+    alvo = get_object_or_404(administraveis(request.user), pk=pk, is_active=True)
     return render(request, "senha_provisoria.html",
                   {"alvo": alvo, "senha": _senha_provisoria(alvo)})
 
@@ -245,7 +244,7 @@ def redefinir_senha(request, pk):
 @require_POST
 @so_administrador
 def alternar_acesso(request, pk):
-    alvo = get_object_or_404(Usuario, pk=pk, orgao=request.user.orgao)
+    alvo = get_object_or_404(administraveis(request.user), pk=pk)
     if alvo == request.user:
         messages.error(request, "Você não pode desativar o próprio acesso.")
     else:

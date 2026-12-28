@@ -56,15 +56,17 @@ A publicação cria as tabelas, o local privado dos PDFs e o administrador. Se a
 faltar, ela falha e o registro (*Build Logs*) diz qual variável. Depois do primeiro
 acesso, `ITBI_ADMIN_USUARIO` e `ITBI_ADMIN_SENHA` podem ser apagadas.
 
-O administrador do cartório cria, na tela **Usuários**, o primeiro administrador da
-prefeitura. Domínio próprio vai na variável `ITBI_HOSTS`.
+Domínio próprio vai na variável `ITBI_HOSTS`.
 
 No Vercel, cada envio aceita até 4 MB somando os arquivos; local, 15 MB por arquivo.
 
 ## Usuários
 
-Cada órgão administra os seus, na tela **Usuários**. A senha criada ali é
-provisória e aparece uma vez; a pessoa escolhe a definitiva no primeiro acesso.
+Na tela **Usuários**, o administrador do cartório cadastra **Escrevente** ou
+**Servidor da Prefeitura** e cuida dos dois. O administrador da prefeitura, se
+houver, cadastra e vê só os servidores dela. A senha criada ali é provisória e
+aparece uma vez; a pessoa escolhe a definitiva no primeiro acesso.
+
 Local, sem os dados fictícios, o primeiro administrador nasce por comando:
 
 ```

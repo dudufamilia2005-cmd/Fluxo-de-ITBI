@@ -26,6 +26,8 @@ exemplo.
 - Hospedagem no Vercel. Banco e anexos no Supabase, escolhido por não haver disco lá.
 - A guia é chamada pelo número do protocolo, obrigatório; o `pk` só aparece no
   endereço da página. O protocolo pode repetir (mais de um imóvel no mesmo título).
+- O cartório cadastra escreventes e servidores da prefeitura, escolhendo o perfil; a
+  prefeitura só administra os seus (`administraveis`, em `guias/views.py`).
 - Três tipos de serviço (`Servico`). O "apenas para avaliação" é sem cobrança.
 
 ## Decisões de desenho

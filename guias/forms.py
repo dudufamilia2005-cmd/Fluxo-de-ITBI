@@ -6,7 +6,7 @@ from django.contrib.auth.forms import AuthenticationForm
 from django.db.models import F
 from django.utils import timezone
 
-from .models import Guia, Servico, Usuario
+from .models import PERFIS, Guia, Servico, Usuario
 
 TENTATIVAS = 5
 BLOQUEIO = timedelta(minutes=15)
@@ -119,13 +119,22 @@ class CancelamentoForm(FormDaGuia):
 
 
 class UsuarioForm(forms.ModelForm):
+    orgao = forms.ChoiceField(
+        label="Perfil",
+        choices=[("", "Selecione"), *((o.value, nome) for o, nome in PERFIS.items())],
+    )
     first_name = forms.CharField(label="Nome", max_length=150)
     last_name = forms.CharField(label="Sobrenome", max_length=150)
 
     class Meta:
         model = Usuario
-        fields = ["first_name", "last_name", "username", "administrador"]
+        fields = ["orgao", "first_name", "last_name", "username", "administrador"]
         help_texts = {"username": ""}
+
+    def __init__(self, *args, quem, **kw):
+        super().__init__(*args, **kw)
+        if not quem.do_cartorio:  # a prefeitura só cadastra servidores dela
+            del self.fields["orgao"]
 
 
 class EntrarForm(AuthenticationForm):

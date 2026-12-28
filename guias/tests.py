@@ -232,33 +232,39 @@ class Permissoes(Base):
         self.client.force_login(self.cartorio)
         self.assertContains(self.client.get(reverse("lista") + "?etapa=excluida"), "Fulana")
 
-    def test_administrador_so_mexe_no_proprio_orgao(self):
-        self.client.force_login(self.cartorio)
-        for nome in ("redefinir_senha", "alternar_acesso"):
-            r = self.client.post(reverse(nome, args=[self.prefeitura.pk]))
-            self.assertEqual(r.status_code, 404)
-        self.client.post(reverse("usuarios"), {
-            "first_name": "N", "last_name": "S", "username": "novo", "orgao": "prefeitura",
+    def cadastra(self, quem, login, **dados):
+        self.client.force_login(quem)
+        return self.client.post(reverse("usuarios"), {
+            "first_name": "N", "last_name": "S", "username": login, **dados,
         })
-        self.assertEqual(Usuario.objects.get(username="novo").orgao, Orgao.CARTORIO)
+
+    def test_cartorio_cadastra_escrevente_ou_servidor(self):
+        for orgao, perfil in (("cartorio", "Escrevente"),
+                              ("prefeitura", "Servidor da Prefeitura")):
+            r = self.cadastra(self.cartorio, f"novo-{orgao}", orgao=orgao)
+            self.assertContains(r, perfil)
+            novo = Usuario.objects.get(username=f"novo-{orgao}")
+            self.assertEqual((novo.orgao, novo.administrador), (orgao, False))
+        r = self.cadastra(self.cartorio, "sem-perfil")
+        self.assertEqual(set(r.context["form"].errors), {"orgao"})
+
+    def test_prefeitura_nao_cria_nem_mexe_em_escrevente(self):
+        self.cadastra(self.prefeitura, "servidor", orgao="cartorio")
+        self.assertEqual(Usuario.objects.get(username="servidor").orgao, Orgao.PREFEITURA)
+        self.assertNotContains(self.client.get(reverse("usuarios")), "Escrevente")
+        for nome in ("redefinir_senha", "alternar_acesso"):
+            r = self.client.post(reverse(nome, args=[self.comum.pk]))
+            self.assertEqual(r.status_code, 404)
+
+    def test_cartorio_cuida_dos_dois_lados(self):
+        self.client.force_login(self.cartorio)
+        self.client.post(reverse("alternar_acesso", args=[self.prefeitura.pk]))
+        self.prefeitura.refresh_from_db()
+        self.assertFalse(self.prefeitura.is_active)
+
+    def test_quem_nao_administra_nao_entra(self):
         self.client.force_login(self.comum)
         self.assertEqual(self.client.get(reverse("usuarios")).status_code, 403)
-
-
-    def test_cartorio_abre_a_prefeitura_uma_vez_so(self):
-        def cria(login):
-            self.client.force_login(self.cartorio)
-            self.client.post(reverse("usuarios"), {
-                "first_name": "N", "last_name": "S", "username": login,
-                "da_prefeitura": "on",
-            })
-            novo = Usuario.objects.get(username=login)
-            return novo.orgao, novo.administrador
-
-        self.assertEqual(cria("tarde"), (Orgao.CARTORIO, False))
-        self.prefeitura.delete()
-        self.assertEqual(cria("primeiro"), (Orgao.PREFEITURA, True))
-        self.assertEqual(cria("segundo"), (Orgao.CARTORIO, False))
 
 
 class Acesso(Base):

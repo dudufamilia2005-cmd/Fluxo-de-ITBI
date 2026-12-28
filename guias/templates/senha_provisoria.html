@@ -4,7 +4,7 @@
 <section class="cartao estreito">
   <h1>Acesso de {{ alvo.nome }}</h1>
   <p>Passe estes dados à pessoa. A senha aparece só agora e será trocada no primeiro acesso.</p>
-  <dl><dt>Usuário</dt><dd>{{ alvo.username }}</dd><dt>Senha</dt><dd><code>{{ senha }}</code></dd></dl>
+  <dl><dt>Perfil</dt><dd>{{ alvo.perfil }}</dd><dt>Usuário</dt><dd>{{ alvo.username }}</dd><dt>Senha</dt><dd><code>{{ senha }}</code></dd></dl>
   <a class="botao principal" href="{% url 'usuarios' %}">Já anotei</a>
 </section>
 {% endblock %}

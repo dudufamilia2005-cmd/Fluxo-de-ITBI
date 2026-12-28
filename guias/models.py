@@ -11,6 +11,13 @@ class Orgao(models.TextChoices):
     PREFEITURA = "prefeitura", "Prefeitura"
 
 
+# Como cada pessoa é chamada no cadastro, conforme o órgão em que trabalha.
+PERFIS = {
+    Orgao.CARTORIO: "Escrevente",
+    Orgao.PREFEITURA: "Servidor da Prefeitura",
+}
+
+
 class Usuario(AbstractUser):
     orgao = models.CharField("órgão", max_length=10, choices=Orgao)
     administrador = models.BooleanField(
@@ -23,6 +30,10 @@ class Usuario(AbstractUser):
     @property
     def nome(self):
         return self.get_full_name() or self.username
+
+    @property
+    def perfil(self):
+        return PERFIS[self.orgao]
 
     @property
     def do_cartorio(self):
