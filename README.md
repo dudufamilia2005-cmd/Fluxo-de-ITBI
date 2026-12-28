@@ -32,18 +32,38 @@ navegador. Para começar com usuários e guias fictícios, uma vez só:
 Os usuários e a senha de teste estão em
 `guias/management/commands/semeia_teste.py`.
 
-**Só dados fictícios por enquanto.** O sistema local atende apenas esta máquina,
-não tem backup, e a hospedagem ainda não foi decidida.
+O sistema local atende apenas esta máquina e não tem backup: só dados fictícios.
+
+## Publicar no Vercel
+
+O banco e os PDFs ficam no Supabase, porque o Vercel não tem disco. Uma vez só:
+
+1. No projeto do Vercel, em **Storage**, criar um banco **Supabase** na região de
+   **São Paulo** e conectá-lo ao projeto. As variáveis dele entram sozinhas.
+2. Em **Settings > Environment Variables**, criar, para *Production*:
+   - `ITBI_SECRET_KEY`: um texto longo e aleatório. Não reaproveitar em outro lugar.
+   - `ITBI_ADMIN_USUARIO`: o usuário do primeiro administrador do cartório.
+   - `ITBI_ADMIN_SENHA`: a senha provisória dele, com 10 caracteres ou mais e que
+     não seja só de números. Será trocada no primeiro acesso.
+3. Em **Deployments**, refazer a publicação (*Redeploy*).
+
+A publicação cria as tabelas, o local privado dos PDFs e o administrador. Se algo
+faltar, ela falha e o registro (*Build Logs*) diz qual variável. Depois do primeiro
+acesso, `ITBI_ADMIN_USUARIO` e `ITBI_ADMIN_SENHA` podem ser apagadas.
+
+O administrador do cartório cria, na tela **Usuários**, o primeiro administrador da
+prefeitura. Domínio próprio vai na variável `ITBI_HOSTS`.
+
+No Vercel, cada envio aceita até 4 MB somando os arquivos; local, 15 MB por arquivo.
 
 ## Usuários
 
 Cada órgão administra os seus, na tela **Usuários**. A senha criada ali é
 provisória e aparece uma vez; a pessoa escolhe a definitiva no primeiro acesso.
-O primeiro administrador de cada órgão nasce por comando:
+Local, sem os dados fictícios, o primeiro administrador nasce por comando:
 
 ```
 .venv\Scripts\python.exe manage.py cria_administrador cartorio
-.venv\Scripts\python.exe manage.py cria_administrador prefeitura
 ```
 
 ## Testes

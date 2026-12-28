@@ -1,17 +1,34 @@
-"""Configuração. Sem ITBI_PRODUCAO, roda local com SQLite e anexos em dados/."""
+"""Configuração.
+
+Na máquina local: SQLite e anexos em dados/. No Vercel: Postgres e Storage do
+Supabase, com as variáveis que a integração entre os dois preenche sozinha.
+"""
 import os
 import sys
 from pathlib import Path
+from urllib.parse import unquote, urlsplit
 
+from django.core.exceptions import ImproperlyConfigured
 from django.core.management.utils import get_random_secret_key
 from django.utils.csp import CSP
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 DADOS = BASE_DIR / "dados"
-DADOS.mkdir(exist_ok=True)
 
-PRODUCAO = os.environ.get("ITBI_PRODUCAO") == "1"
+# Qualquer sinal de nuvem basta: errar para o lado de "local" ligaria o DEBUG
+# num site aberto ao público.
+PRODUCAO = any(v in os.environ for v in ("VERCEL", "POSTGRES_URL", "ITBI_PRODUCAO"))
 DEBUG = not PRODUCAO
+if not PRODUCAO:
+    DADOS.mkdir(exist_ok=True)
+
+
+def _exige(nome):
+    if not os.environ.get(nome):
+        raise ImproperlyConfigured(
+            f"Falta a variável {nome} no painel do Vercel. Veja o README."
+        )
+    return os.environ[nome]
 
 
 def _chave_local():
@@ -22,10 +39,12 @@ def _chave_local():
 
 
 # Em produção, falta de variável derruba a subida, em vez de cair num padrão.
-SECRET_KEY = os.environ["ITBI_SECRET_KEY"] if PRODUCAO else _chave_local()
-ALLOWED_HOSTS = (
-    os.environ["ITBI_HOSTS"].split(",") if PRODUCAO else ["127.0.0.1", "localhost"]
-)
+SECRET_KEY = _exige("ITBI_SECRET_KEY") if PRODUCAO else _chave_local()
+ALLOWED_HOSTS = ["127.0.0.1", "localhost"]
+if PRODUCAO:
+    # Domínio próprio, se houver, vai em ITBI_HOSTS, separado por vírgula.
+    extras = os.environ.get("ITBI_HOSTS", "")
+    ALLOWED_HOSTS = [".vercel.app", *(h.strip() for h in extras.split(",") if h.strip())]
 
 INSTALLED_APPS = [
     "django.contrib.auth",
@@ -66,8 +85,27 @@ TEMPLATES = [
     }
 ]
 
+
+
+def _postgres(endereco):
+    # Desmontado à mão porque a integração acrescenta à URL parâmetros dela
+    # ("supa=..."), que o driver recusaria.
+    u = urlsplit(endereco)
+    return {
+        "ENGINE": "django.db.backends.postgresql",
+        "NAME": u.path.lstrip("/"),
+        "USER": unquote(u.username or ""),
+        "PASSWORD": unquote(u.password or ""),
+        "HOST": u.hostname,
+        "PORT": u.port or 5432,
+        "OPTIONS": {"sslmode": os.environ.get("ITBI_SSLMODE", "require")},
+        # O pooler em modo transação não sustenta cursor entre transações.
+        "DISABLE_SERVER_SIDE_CURSORS": True,
+    }
+
+
 DATABASES = {
-    "default": {
+    "default": _postgres(_exige("POSTGRES_URL")) if PRODUCAO else {
         "ENGINE": "django.db.backends.sqlite3",
         "NAME": DADOS / "itbi.sqlite3",
         # IMMEDIATE: quem abre a transação já segura a escrita. É o que faz a
@@ -79,8 +117,29 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 # Fora de qualquer pasta servida: anexo só sai pela view que confere o login.
 MEDIA_ROOT = DADOS / "anexos"
-STATIC_URL = "static/"
-STATIC_ROOT = BASE_DIR / "dados" / "static"
+BUCKET = "guias"
+STORAGES = {
+    "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+    "staticfiles": {
+        "BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"
+    },
+}
+if PRODUCAO:
+    STORAGES["default"] = {
+        "BACKEND": "guias.armazenamento.SupabaseStorage",
+        "OPTIONS": {
+            "url": _exige("SUPABASE_URL"),
+            "chave": os.environ.get("SUPABASE_SECRET_KEY")
+            or _exige("SUPABASE_SERVICE_ROLE_KEY"),
+            "bucket": BUCKET,
+        },
+    }
+# O Vercel recusa requisição acima de 4,5 MB, somados todos os anexos do envio.
+ENVIO_MAXIMO_MB = 4 if PRODUCAO else 15
+
+# O Vercel roda o collectstatic sozinho e serve estes arquivos pela CDN dele.
+STATIC_URL = "/static/"
+STATIC_ROOT = BASE_DIR / "staticfiles"
 
 AUTH_USER_MODEL = "guias.Usuario"
 LOGIN_URL = "entrar"
@@ -117,7 +176,6 @@ SECURE_CSP = {
 X_FRAME_OPTIONS = "DENY"
 
 if PRODUCAO:
-    CSRF_TRUSTED_ORIGINS = [f"https://{h}" for h in ALLOWED_HOSTS]
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
     SECURE_SSL_REDIRECT = True
     SESSION_COOKIE_SECURE = True

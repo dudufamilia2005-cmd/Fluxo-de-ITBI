@@ -23,7 +23,7 @@ exemplo.
 - Quem conclui é o cartório, e só com o comprovante anexado.
 - O cartório exclui até a prefeitura confirmar o recebimento; depois, só cancela,
   com motivo.
-- A hospedagem está em aberto.
+- Hospedagem no Vercel. Banco e anexos no Supabase, escolhido por não haver disco lá.
 - A guia é chamada pelo número do protocolo, obrigatório; o `pk` só aparece no
   endereço da página. O protocolo pode repetir (mais de um imóvel no mesmo título).
 - Três tipos de serviço (`Servico`). O "apenas para avaliação" é sem cobrança.
@@ -39,15 +39,23 @@ exemplo.
 - Isenção ou imunidade: a declaração entra no lugar do comprovante.
 - O tipo do anexo é conferido pelo conteúdo, e ele só sai pela view com login.
 
-## Antes de publicar
+## Na nuvem
 
-- Banco de verdade: configurar em `DATABASES`. `select_for_update` não tem efeito
-  no SQLite, onde quem trava é `transaction_mode: IMMEDIATE`; no Postgres ele passa
-  a valer sozinho.
-- Anexos em armazenamento privado: trocar `STORAGES`. No Vercel não há disco, e o
-  corpo da requisição é limitado a poucos megabytes, abaixo dos 15 MB aceitos aqui:
-  o envio teria de ir direto do navegador ao armazenamento.
-- Arquivos estáticos: hoje quem os serve é o `runserver`.
-- Definir `ITBI_PRODUCAO=1`, `ITBI_SECRET_KEY` e `ITBI_HOSTS`; rodar
-  `manage.py check --deploy`.
-- Backup, prazo de guarda e o ajuste com a prefeitura sobre dados pessoais (LGPD).
+- O mesmo código roda local e no Vercel; `PRODUCAO`, em `config/settings.py`, liga
+  Postgres, Storage e as travas de HTTPS. Qualquer variável de nuvem a ativa, para
+  o DEBUG nunca abrir num site público.
+- `prepara_nuvem` roda a cada publicação de produção (`vercel.json`): migra, liga o
+  RLS nas tabelas, porque o Supabase publica o esquema `public` numa API, cria o
+  bucket privado e o primeiro administrador. Pode rodar de novo sem efeito.
+- Migração precisa conviver com a versão anterior do código, que segue no ar até a
+  publicação terminar.
+- O limite de 4 MB vem do Vercel (4,5 MB por requisição). Para passar disso, o
+  navegador teria de enviar direto ao Storage, por URL assinada.
+- `select_for_update` só trava no Postgres; no SQLite quem trava é o
+  `transaction_mode: IMMEDIATE`.
+
+## Antes do uso real
+
+- Backup do banco e dos anexos, prazo de guarda e o ajuste com a prefeitura sobre
+  dados pessoais (LGPD).
+- Conferir se os planos contratados do Vercel e do Supabase admitem este uso.

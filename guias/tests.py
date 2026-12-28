@@ -1,7 +1,9 @@
 """O que não pode quebrar: quem vê o quê, quem faz o quê, e em que etapa."""
 import shutil
 import tempfile
+import threading
 from decimal import Decimal
+from http.server import BaseHTTPRequestHandler, HTTPServer
 
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.management import CommandError, call_command
@@ -9,6 +11,7 @@ from django.test import TestCase, override_settings
 from django.urls import reverse
 
 from . import fluxo
+from .armazenamento import SupabaseStorage
 from .management.commands.semeia_teste import pdf
 from .models import Anexo, Etapa, Guia, Orgao, Servico, Usuario
 
@@ -241,6 +244,22 @@ class Permissoes(Base):
         self.assertEqual(self.client.get(reverse("usuarios")).status_code, 403)
 
 
+    def test_cartorio_abre_a_prefeitura_uma_vez_so(self):
+        def cria(login):
+            self.client.force_login(self.cartorio)
+            self.client.post(reverse("usuarios"), {
+                "first_name": "N", "last_name": "S", "username": login,
+                "da_prefeitura": "on",
+            })
+            novo = Usuario.objects.get(username=login)
+            return novo.orgao, novo.administrador
+
+        self.assertEqual(cria("tarde"), (Orgao.CARTORIO, False))
+        self.prefeitura.delete()
+        self.assertEqual(cria("primeiro"), (Orgao.PREFEITURA, True))
+        self.assertEqual(cria("segundo"), (Orgao.CARTORIO, False))
+
+
 class Acesso(Base):
     def entra(self, senha, login="comum"):
         return self.client.post(reverse("entrar"), {"username": login, "password": senha})
@@ -295,6 +314,46 @@ class Arquivos(Base):
             "arquivo": SimpleUploadedFile("g.pdf", foto),
         })
         self.assertContains(r, "precisa ser PDF")
+
+
+    def test_supabase_guarda_e_devolve(self):
+        """Contra um servidor de mentira: caminho, método e chave de cada chamada."""
+        vistos, guardados = [], {}
+
+        class Falso(BaseHTTPRequestHandler):
+            def responde(self, corpo=b"{}"):
+                vistos.append((self.command, self.path, self.headers["apikey"],
+                               self.headers["Authorization"]))
+                self.send_response(200)
+                self.end_headers()
+                self.wfile.write(corpo)
+
+            def do_POST(self):
+                tamanho = int(self.headers["Content-Length"])
+                guardados[self.path.split("/guias/")[1]] = self.rfile.read(tamanho)
+                self.responde()
+
+            def do_GET(self):
+                self.responde(guardados[self.path.split("/guias/")[1]])
+
+            def log_message(self, *args):
+                pass
+
+        servidor = HTTPServer(("127.0.0.1", 0), Falso)
+        self.addCleanup(servidor.server_close)
+        self.addCleanup(servidor.shutdown)
+        threading.Thread(target=servidor.serve_forever, daemon=True).start()
+        nuvem = SupabaseStorage(
+            f"http://127.0.0.1:{servidor.server_port}", "sb_secret_x", "guias"
+        )
+        nome = nuvem.save("7/abc.pdf", pdf("oi"))
+        self.assertEqual(nome, "7/abc.pdf")
+        self.assertEqual(nuvem.open(nome).read(), pdf("oi").read())
+        raiz = "/storage/v1/object"
+        self.assertEqual(vistos, [
+            ("POST", f"{raiz}/guias/7/abc.pdf", "sb_secret_x", None),
+            ("GET", f"{raiz}/authenticated/guias/7/abc.pdf", "sb_secret_x", None),
+        ])
 
 
 class Lista(Base):

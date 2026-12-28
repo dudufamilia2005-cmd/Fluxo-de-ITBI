@@ -17,6 +17,21 @@ if (lista) {
 // Dois cliques em "Enviar" não podem virar duas guias.
 document.addEventListener("submit", (e) => {
   if (e.target.method !== "post") return;
+  // Acima do limite a hospedagem recusa antes de o sistema poder explicar.
+  const campos = [...e.target.querySelectorAll("[data-maximo-mb]")];
+  const bytes = campos.flatMap((c) => [...c.files]).reduce((n, f) => n + f.size, 0);
+  const maximo = Number(campos[0]?.dataset.maximoMb);
+  e.target.querySelector(".erro.tamanho")?.remove();
+  if (bytes > maximo * 1024 * 1024) {
+    e.preventDefault();
+    const aviso = document.createElement("p");
+    aviso.className = "erro tamanho";
+    aviso.setAttribute("role", "alert");
+    aviso.textContent = `Os arquivos passam de ${maximo} MB. Reduza o PDF` +
+      (campos.length > 1 ? " ou envie um de cada vez." : ".");
+    e.target.append(aviso);
+    return;
+  }
   if (e.target.dataset.enviado) e.preventDefault();
   e.target.dataset.enviado = "1";
 });

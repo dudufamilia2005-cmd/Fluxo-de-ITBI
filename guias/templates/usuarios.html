@@ -27,6 +27,10 @@
   {% include "_campo.html" with campo=form.last_name %}
   {% include "_campo.html" with campo=form.username %}
   <label class="marcar">{{ form.administrador }} Pode administrar usuários</label>
+  {% if abre_prefeitura %}
+  <label class="marcar"><input type="checkbox" name="da_prefeitura"> É o primeiro administrador da prefeitura</label>
+  <p class="fraco">A prefeitura ainda não tem ninguém. Depois deste, é ela quem cria os usuários dela.</p>
+  {% endif %}
   <button class="principal">Criar usuário</button>
 </form>
 </div>

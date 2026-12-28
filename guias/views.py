@@ -17,7 +17,7 @@ from .forms import (
     CancelamentoForm, ComprovanteForm, DevolucaoForm, GuiaForm, UsuarioForm,
 )
 from .models import (
-    CAMINHO, EM_ANDAMENTO, NA_PREFEITURA, Anexo, Etapa, Guia, Usuario,
+    CAMINHO, EM_ANDAMENTO, NA_PREFEITURA, Anexo, Etapa, Guia, Orgao, Usuario,
 )
 
 
@@ -213,13 +213,21 @@ def _senha_provisoria(usuario):
 @so_administrador
 def usuarios(request):
     form = UsuarioForm(request.POST or None)
+    # Alguém precisa abrir a porta da prefeitura. Só o cartório, e só enquanto não
+    # houver ninguém lá; depois, cada órgão cuida dos seus.
+    abre_prefeitura = request.user.do_cartorio and not Usuario.objects.filter(
+        orgao=Orgao.PREFEITURA
+    ).exists()
     if request.method == "POST" and form.is_valid():
         novo = form.save(commit=False)
         novo.orgao = request.user.orgao  # nunca vem do formulário
+        if abre_prefeitura and "da_prefeitura" in request.POST:
+            novo.orgao, novo.administrador = Orgao.PREFEITURA, True
         return render(request, "senha_provisoria.html",
                       {"alvo": novo, "senha": _senha_provisoria(novo)})
     return render(request, "usuarios.html", {
         "form": form,
+        "abre_prefeitura": abre_prefeitura,
         "usuarios": Usuario.objects.filter(orgao=request.user.orgao).order_by(
             "-is_active", "first_name", "last_name"
         ),

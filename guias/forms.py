@@ -1,13 +1,13 @@
 from datetime import timedelta
 
 from django import forms
+from django.conf import settings
 from django.contrib.auth.forms import AuthenticationForm
 from django.db.models import F
 from django.utils import timezone
 
 from .models import Guia, Servico, Usuario
 
-TAMANHO_MAXIMO = 15 * 1024 * 1024
 TENTATIVAS = 5
 BLOQUEIO = timedelta(minutes=15)
 
@@ -25,15 +25,19 @@ class ArquivoField(forms.FileField):
         self.tipos = PDF | IMAGENS if imagens else PDF
         self.descricao = "PDF, JPG ou PNG" if imagens else "PDF"
         aceita = ",".join(ext for _, ext in self.tipos.values())
-        kw.setdefault("widget", forms.FileInput(attrs={"accept": aceita}))
+        kw.setdefault("widget", forms.FileInput(
+            attrs={"accept": aceita, "data-maximo-mb": settings.ENVIO_MAXIMO_MB}
+        ))
         super().__init__(**kw)
 
     def clean(self, dado, inicial=None):
         arquivo = super().clean(dado, inicial)
         if not arquivo:
             return None
-        if arquivo.size > TAMANHO_MAXIMO:
-            raise forms.ValidationError("O arquivo passa de 15 MB.")
+        if arquivo.size > settings.ENVIO_MAXIMO_MB * 1024 * 1024:
+            raise forms.ValidationError(
+                f"O arquivo passa de {settings.ENVIO_MAXIMO_MB} MB."
+            )
         inicio = arquivo.read(16)
         arquivo.seek(0)
         for assinatura, (mime, extensao) in self.tipos.items():
