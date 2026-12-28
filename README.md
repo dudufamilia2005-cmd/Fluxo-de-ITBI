@@ -10,11 +10,12 @@ histórico da guia, com nome e hora.
 |---|---|---|
 | Enviada | Cartório | Anexa o PDF da guia. Ainda pode excluir. |
 | Em análise | Prefeitura | Confirmou o recebimento. Daqui em diante, só cancelamento com motivo. |
-| Aguardando pagamento | Prefeitura | Informou o valor avaliado e anexou a guia assinada. |
+| Aguardando pagamento | Prefeitura | Informou o valor avaliado e anexou a guia assinada. Falta o comprovante. |
 | Pronta para concluir | Cartório | O comprovante do DUAM chegou, por qualquer um dos lados. |
 | Concluída | Cartório | Conferiu o comprovante. A guia não muda mais. |
 
-A prefeitura pode devolver tudo de uma vez ou aos poucos, em qualquer ordem.
+Cada etapa pede uma coisa só. O comprovante, por exemplo, só pode ser anexado em
+"Aguardando pagamento".
 
 A guia é identificada pelo número do protocolo e tem um tipo de serviço:
 escritura, contrato ou apenas avaliação. A de avaliação não tem cobrança, então

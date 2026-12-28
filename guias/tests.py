@@ -52,7 +52,8 @@ class Base(TestCase):
         if etapa != Etapa.ENVIADA:
             fluxo.recebe(guia, self.prefeitura)
         if etapa in (Etapa.AVALIADA, Etapa.PAGA):
-            fluxo.devolve(guia, self.prefeitura, Decimal("100"), None, pdf("assinada"))
+            fluxo.devolve(guia, self.prefeitura, avaliado=Decimal("100"),
+                          assinada=pdf("assinada"))
         if etapa == Etapa.PAGA:
             fluxo.comprova(guia, self.cartorio, pdf("duam"))
         guia.refresh_from_db()
@@ -80,24 +81,48 @@ class Fluxo(Base):
         self.posta(self.prefeitura, "receber", guia)
         self.assertEqual(guia.etapa, Etapa.RECEBIDA)
         self.posta(self.prefeitura, "devolver", guia, avaliado="300.000,00",
-                   imposto="6.000,00", assinada=pdf("a"), comprovante=pdf("c"))
-        self.assertEqual((guia.etapa, guia.valor_avaliado), (Etapa.PAGA, Decimal("300000")))
+                   imposto="6.000,00", assinada=pdf("a"))
+        self.assertEqual(
+            (guia.etapa, guia.valor_avaliado), (Etapa.AVALIADA, Decimal("300000"))
+        )
+        self.posta(self.prefeitura, "comprovar", guia, comprovante=pdf("c"))
+        self.assertEqual(guia.etapa, Etapa.PAGA)
         self.posta(self.cartorio, "concluir", guia)
         self.assertEqual(guia.etapa, Etapa.CONCLUIDA)
 
-    def test_devolucao_aos_poucos_em_qualquer_ordem(self):
-        guia = self.guia(Etapa.RECEBIDA)
-        self.posta(self.prefeitura, "devolver", guia, comprovante=pdf("c"))
-        self.assertEqual(guia.etapa, Etapa.RECEBIDA)
-        self.posta(self.prefeitura, "devolver", guia, assinada=pdf("a"))
-        self.assertEqual(guia.etapa, Etapa.RECEBIDA)
-        self.posta(self.prefeitura, "devolver", guia, avaliado="100,00")
-        self.assertEqual(guia.etapa, Etapa.PAGA)
+    def test_prefeitura_ve_uma_opcao_por_fase(self):
+        campos = {
+            Etapa.ENVIADA: set(), Etapa.RECEBIDA: {"assinada"},
+            Etapa.AVALIADA: {"comprovante"}, Etapa.PAGA: set(),
+        }
+        self.client.force_login(self.prefeitura)
+        for etapa, esperado in campos.items():
+            with self.subTest(etapa):
+                guia = self.guia(etapa)
+                self.client.force_login(self.prefeitura)
+                html = self.client.get(reverse("guia", args=[guia.pk])).content.decode()
+                vistos = {c for c in ("assinada", "comprovante") if f'name="{c}"' in html}
+                self.assertEqual(vistos, esperado)
 
-    def test_devolucao_vazia_e_recusada(self):
+    def test_envio_fora_da_fase_e_recusado(self):
         guia = self.guia(Etapa.RECEBIDA)
-        r = self.posta(self.prefeitura, "devolver", guia)
-        self.assertContains(r, "Informe um valor", status_code=422)
+        for quem in (self.prefeitura, self.cartorio):
+            self.posta(quem, "comprovar", guia, comprovante=pdf("c"))
+            self.assertEqual((guia.etapa, guia.anexos.count()), (Etapa.RECEBIDA, 1))
+        guia = self.guia(Etapa.AVALIADA)
+        self.posta(self.prefeitura, "devolver", guia, avaliado="1,00", assinada=pdf("a"))
+        self.assertEqual(guia.valor_avaliado, Decimal("100"))
+        guia = self.guia(Etapa.PAGA)
+        self.posta(self.prefeitura, "comprovar", guia, comprovante=pdf("c"))
+        self.assertEqual(guia.anexos.count(), 3)
+
+    def test_avaliacao_incompleta_avisa_em_vez_de_ficar_parada(self):
+        guia = self.guia(Etapa.RECEBIDA)
+        r = self.posta(self.prefeitura, "devolver", guia, avaliado="100,00")
+        self.assertEqual(set(r.context["devolucao"].errors), {"assinada"})
+        r = self.posta(self.prefeitura, "devolver", guia, assinada=pdf("a"))
+        self.assertEqual(set(r.context["devolucao"].errors), {"avaliado"})
+        self.assertEqual((guia.etapa, guia.anexos.count()), (Etapa.RECEBIDA, 1))
 
     def test_so_conclui_com_comprovante(self):
         guia = self.guia(Etapa.AVALIADA)
@@ -136,7 +161,7 @@ class Fluxo(Base):
     def test_concluida_nao_muda_mais(self):
         guia = self.guia(Etapa.PAGA)
         fluxo.conclui(guia, self.cartorio)
-        self.posta(self.prefeitura, "devolver", guia, avaliado="1,00")
+        self.posta(self.prefeitura, "devolver", guia, avaliado="1,00", assinada=pdf("a"))
         self.posta(self.cartorio, "comprovar", guia, comprovante=pdf("x"))
         self.posta(self.cartorio, "cancelar", guia, motivo="x")
         self.assertEqual((guia.etapa, guia.valor_avaliado), (Etapa.CONCLUIDA, Decimal("100")))
@@ -155,9 +180,7 @@ class Avaliacao(Base):
 
     def test_fica_pronta_sem_comprovante_e_conclui(self):
         guia = self.guia(Etapa.RECEBIDA, Servico.AVALIACAO)
-        self.posta(self.prefeitura, "devolver", guia, avaliado="100,00")
-        self.assertEqual(guia.etapa, Etapa.RECEBIDA)
-        self.posta(self.prefeitura, "devolver", guia, assinada=pdf("a"))
+        self.posta(self.prefeitura, "devolver", guia, avaliado="100,00", assinada=pdf("a"))
         self.assertEqual(guia.etapa, Etapa.PAGA)
         self.client.force_login(self.cartorio)
         r = self.client.get(reverse("guia", args=[guia.pk]))
@@ -169,14 +192,13 @@ class Avaliacao(Base):
 
     def test_recusa_imposto_e_comprovante(self):
         guia = self.guia(Etapa.RECEBIDA, Servico.AVALIACAO)
-        r = self.posta(self.prefeitura, "devolver", guia, imposto="10", comprovante=pdf("c"))
-        self.assertEqual(r.status_code, 422)
-        self.posta(self.cartorio, "comprovar", guia, comprovante=pdf("c"))
         with self.assertRaises(fluxo.FluxoInvalido):
-            fluxo.devolve(guia, self.prefeitura, imposto=Decimal("10"))
-        guia.refresh_from_db()
+            fluxo.devolve(guia, self.prefeitura, avaliado=Decimal("1"),
+                          imposto=Decimal("10"), assinada=pdf("a"))
+        fluxo.devolve(guia, self.prefeitura, avaliado=Decimal("1"), assinada=pdf("a"))
+        self.posta(self.cartorio, "comprovar", guia, comprovante=pdf("c"))
         self.assertIsNone(guia.valor_imposto)
-        self.assertEqual(guia.anexos.count(), 1)
+        self.assertEqual(guia.anexos.count(), 2)
 
 
 class Envio(Base):
@@ -200,7 +222,8 @@ class Permissoes(Base):
     def test_cada_orgao_so_faz_o_seu(self):
         casos = [
             (self.cartorio, "receber", Etapa.ENVIADA, {}),
-            (self.cartorio, "devolver", Etapa.RECEBIDA, {"avaliado": "1"}),
+            (self.cartorio, "devolver", Etapa.RECEBIDA,
+             {"avaliado": "1", "assinada": pdf("a")}),
             (self.prefeitura, "excluir", Etapa.ENVIADA, {}),
             (self.prefeitura, "cancelar", Etapa.RECEBIDA, {"motivo": "x"}),
             (self.prefeitura, "concluir", Etapa.PAGA, {}),

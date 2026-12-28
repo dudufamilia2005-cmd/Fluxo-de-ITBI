@@ -86,10 +86,11 @@ class Command(BaseCommand):
                 fluxo.recebe(guia, prefeitura)
             if i >= 2:
                 fluxo.devolve(
-                    guia, prefeitura, Decimal("230000"), Decimal("4600"),
-                    pdf("Guia assinada ficticia", "assinada.pdf"),
-                    pdf("Comprovante ficticio", "duam.pdf") if i == 3 else None,
+                    guia, prefeitura, avaliado=Decimal("230000"), imposto=Decimal("4600"),
+                    assinada=pdf("Guia assinada ficticia", "assinada.pdf"),
                 )
+            if i == 3:
+                fluxo.comprova(guia, prefeitura, pdf("Comprovante ficticio", "duam.pdf"))
             Guia.objects.filter(pk=guia.pk).update(
                 etapa_desde=timezone.now() - timedelta(days=i * 2)
             )

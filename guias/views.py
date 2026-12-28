@@ -80,7 +80,7 @@ def nova(request):
 
 
 def _mostra(request, guia, status=200, **forms):
-    u, na_prefeitura = request.user, guia.etapa in NA_PREFEITURA
+    u = request.user
     contexto = {
         "guia": guia,
         "caminho": [
@@ -96,14 +96,17 @@ def _mostra(request, guia, status=200, **forms):
         "pode_concluir": u.do_cartorio and guia.etapa == Etapa.PAGA,
         "tem_comprovante": guia.anexo(Anexo.Tipo.COMPROVANTE),
     }
-    if u.da_prefeitura and na_prefeitura:
+    if u.da_prefeitura and guia.etapa == Etapa.RECEBIDA:
         contexto["devolucao"] = DevolucaoForm(
             guia=guia,
             initial={"avaliado": guia.valor_avaliado, "imposto": guia.valor_imposto},
         )
-    if u.do_cartorio and na_prefeitura:
-        if guia.cobra:
-            contexto["comprovante"] = ComprovanteForm(guia=guia)
+    recebe_comprovante = guia.etapa == Etapa.AVALIADA or (
+        u.do_cartorio and guia.etapa == Etapa.PAGA
+    )
+    if guia.cobra and recebe_comprovante:
+        contexto["comprovante"] = ComprovanteForm(guia=guia)
+    if u.do_cartorio and guia.etapa in NA_PREFEITURA:
         contexto["cancelamento"] = CancelamentoForm(guia=guia)
     return render(request, "guia.html", contexto | forms, status=status)
 
@@ -149,13 +152,15 @@ def receber(guia, usuario, dados):
 @acao("devolucao", DevolucaoForm)
 def devolver(guia, usuario, dados):
     fluxo.devolve(guia, usuario, **dados)
-    return "Informações enviadas ao cartório."
+    if guia.cobra:
+        return "Avaliação enviada ao cartório. Agora falta só o comprovante de pagamento."
+    return "Avaliação enviada ao cartório."
 
 
 @acao("comprovante", ComprovanteForm)
 def comprovar(guia, usuario, dados):
     fluxo.comprova(guia, usuario, dados["comprovante"])
-    return "Comprovante anexado."
+    return "Comprovante anexado. O cartório já pode conferir e concluir."
 
 
 @acao()

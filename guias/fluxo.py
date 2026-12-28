@@ -4,6 +4,9 @@
        |           \\________|________/
     excluida              cancelada
 
+Cada etapa espera uma coisa só, e recebê-la leva à seguinte: em "recebida", a
+avaliação com a guia assinada; em "avaliada", o comprovante.
+
 A guia só para avaliação não tem cobrança: pula "avaliada" (que é a espera do
 pagamento) e fica pronta com o valor avaliado e a guia assinada.
 
@@ -79,17 +82,6 @@ def _reais(valor):
     return "R$ " + number_format(valor, 2, use_l10n=True, force_grouping=True)
 
 
-def _reavalia(guia):
-    """A etapa decorre do que a guia já tem, em qualquer ordem que chegue."""
-    tem = set(guia.anexos.filter(substituido=False).values_list("tipo", flat=True))
-    if guia.valor_avaliado is None or Anexo.Tipo.ASSINADA not in tem:
-        _vai_para(guia, Etapa.RECEBIDA)
-    elif guia.cobra and Anexo.Tipo.COMPROVANTE not in tem:
-        _vai_para(guia, Etapa.AVALIADA)
-    else:
-        _vai_para(guia, Etapa.PAGA)
-
-
 @transaction.atomic
 def envia(usuario, dados, arquivo):
     _exige(usuario, Orgao.CARTORIO)
@@ -108,36 +100,28 @@ def recebe(guia, usuario):
 
 
 @transaction.atomic
-def devolve(guia, usuario, avaliado=None, imposto=None, assinada=None, comprovante=None):
-    """A prefeitura devolve tudo de uma vez ou aos poucos; vazio não apaga."""
+def devolve(guia, usuario, *, avaliado, assinada, imposto=None):
     _exige(usuario, Orgao.PREFEITURA)
-    guia = _trava(guia, NA_PREFEITURA)
-    if imposto is not None or comprovante:
+    guia = _trava(guia, [Etapa.RECEBIDA])
+    if imposto is not None:
         _exige_cobranca(guia)
-    for campo, valor, rotulo in (
-        ("valor_avaliado", avaliado, "Informou o valor avaliado"),
-        ("valor_imposto", imposto, "Informou o valor do imposto"),
-    ):
-        antes = getattr(guia, campo)
-        if valor is not None and valor != antes:
-            setattr(guia, campo, valor)
-            era = f" (antes, {_reais(antes)})" if antes is not None else ""
-            _registra(guia, usuario, rotulo, _reais(valor) + era)
-    if assinada:
-        _anexa(guia, usuario, Anexo.Tipo.ASSINADA, assinada)
-    if comprovante:
-        _anexa(guia, usuario, Anexo.Tipo.COMPROVANTE, comprovante)
-    _reavalia(guia)
+    guia.valor_avaliado, guia.valor_imposto = avaliado, imposto
+    _registra(guia, usuario, "Informou o valor avaliado", _reais(avaliado))
+    if imposto is not None:
+        _registra(guia, usuario, "Informou o valor do imposto", _reais(imposto))
+    _anexa(guia, usuario, Anexo.Tipo.ASSINADA, assinada)
+    _vai_para(guia, Etapa.AVALIADA if guia.cobra else Etapa.PAGA)
 
 
 @transaction.atomic
 def comprova(guia, usuario, comprovante):
-    """O cliente às vezes traz o comprovante ao cartório, e não à prefeitura."""
-    _exige(usuario, Orgao.CARTORIO)
-    guia = _trava(guia, NA_PREFEITURA)
+    """Vem da prefeitura ou do cliente, pelo balcão do cartório. Só o cartório, que
+    confere antes de concluir, pode trocar um comprovante errado."""
+    do_cartorio = usuario.orgao == Orgao.CARTORIO
+    guia = _trava(guia, [Etapa.AVALIADA, Etapa.PAGA] if do_cartorio else [Etapa.AVALIADA])
     _exige_cobranca(guia)
     _anexa(guia, usuario, Anexo.Tipo.COMPROVANTE, comprovante)
-    _reavalia(guia)
+    _vai_para(guia, Etapa.PAGA)
 
 
 @transaction.atomic

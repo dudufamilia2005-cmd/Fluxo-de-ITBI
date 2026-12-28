@@ -91,23 +91,14 @@ class FormDaGuia(forms.Form):
 
 
 class DevolucaoForm(FormDaGuia):
-    avaliado = ValorField(label="Valor avaliado", required=False)
+    avaliado = ValorField(label="Valor avaliado")
     imposto = ValorField(label="Valor do imposto", required=False)
-    assinada = ArquivoField(label="Guia assinada (PDF)", required=False)
-    comprovante = ArquivoField(
-        label="Comprovante do DUAM", required=False, imagens=True
-    )
+    assinada = ArquivoField(label="Guia assinada (PDF)")
 
     def __init__(self, *args, **kw):
         super().__init__(*args, **kw)
         if not self.guia.cobra:
-            del self.fields["imposto"], self.fields["comprovante"]
-
-    def clean(self):
-        dados = super().clean()
-        if not self.errors and all(v is None for v in dados.values()):
-            raise forms.ValidationError("Informe um valor ou anexe um documento.")
-        return dados
+            del self.fields["imposto"]
 
 
 class ComprovanteForm(FormDaGuia):

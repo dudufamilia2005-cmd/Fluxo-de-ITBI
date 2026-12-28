@@ -35,7 +35,9 @@ exemplo.
 
 - Excluir não apaga: a guia some para a prefeitura e fica, com histórico e anexos,
   para o cartório. Anexo substituído também permanece.
-- A etapa decorre do que a guia já tem (`_reavalia`), e não de um botão "avançar".
+- Cada etapa pede uma coisa só, e recebê-la avança a guia (decisão da serventia):
+  avaliação com guia assinada em "recebida", comprovante em "avaliada". Antes tudo
+  cabia em qualquer ordem, e o comprovante adiantado deixava a guia parada, muda.
 - O CPF não é campo: já está no PDF, e o sistema não precisa dele para funcionar.
 - Guia só para avaliação (`Guia.cobra` falso) não espera pagamento: fica pronta com
   valor avaliado e guia assinada, e recusa imposto e comprovante.

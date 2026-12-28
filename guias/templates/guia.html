@@ -28,14 +28,22 @@
 
   {% if devolucao %}
   <section class="cartao acao">
-    <h2>Devolver ao cartório</h2>
-    <p>Envie tudo junto ou conforme for ficando pronto. {% if guia.cobra %}Em caso de isenção ou imunidade, anexe a declaração no lugar do comprovante.{% else %}Esta guia é só para avaliação: não há imposto nem comprovante.{% endif %}</p>
+    <h2>Enviar a avaliação</h2>
+    <p>{% if guia.cobra %}Depois deste envio, a guia passa a aguardar o pagamento.{% else %}Esta guia é só para avaliação: não há imposto nem comprovante.{% endif %}</p>
     <form method="post" enctype="multipart/form-data" action="{% url 'devolver' guia.pk %}">
       {% csrf_token %}
-      {% for e in devolucao.non_field_errors %}<p class="erro">{{ e }}</p>{% endfor %}
-      <div class="dupla">{% for campo in devolucao %}{% include "_campo.html" %}{% endfor %}</div>
+      <div class="dupla">{% for campo in devolucao %}{% include "_campo.html" with opcional=True %}{% endfor %}</div>
       <button class="principal">Enviar ao cartório</button>
     </form>
+  </section>
+  {% endif %}
+
+  {% if comprovante and user.da_prefeitura %}
+  <section class="cartao acao">
+    <h2>Anexar o comprovante de pagamento</h2>
+    <p>Em caso de isenção ou imunidade, anexe a declaração no lugar.</p>
+    <form method="post" enctype="multipart/form-data" action="{% url 'comprovar' guia.pk %}">{% csrf_token %}
+      {% include "_campo.html" with campo=comprovante.comprovante %}<button class="principal">Enviar comprovante</button></form>
   </section>
   {% endif %}
 
@@ -48,7 +56,7 @@
         <small>{{ a.nome_original }} · {{ a.enviado_por.nome }}, {{ a.enviado_em|date:"d/m/Y H:i" }}</small></li>
     {% endfor %}
     </ul>
-    {% if comprovante %}
+    {% if comprovante and user.do_cartorio %}
     <details{% if comprovante.errors %} open{% endif %}><summary>{% if tem_comprovante %}Substituir o comprovante{% else %}O cliente trouxe o comprovante? Anexar{% endif %}</summary>
       <form method="post" enctype="multipart/form-data" action="{% url 'comprovar' guia.pk %}">{% csrf_token %}
         {% include "_campo.html" with campo=comprovante.comprovante %}<button>Anexar comprovante</button></form>
