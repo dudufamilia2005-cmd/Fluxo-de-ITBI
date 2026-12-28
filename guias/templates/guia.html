@@ -1,0 +1,97 @@
+{% extends "base.html" %}
+{% block titulo %}Guia {{ guia.numero }}{% endblock %}
+{% block corpo %}
+<div class="cabeca">
+  <div><a href="{% url 'lista' %}">Guias</a>
+    <h1>Guia {{ guia.numero }} <span class="etapa {{ guia.etapa }}">{{ guia.get_etapa_display }}</span></h1></div>
+</div>
+{% if caminho %}<ol class="caminho">{% for rotulo, estado in caminho %}<li class="{{ estado }}"{% if estado == 'atual' %} aria-current="step"{% endif %}>{{ rotulo }}</li>{% endfor %}</ol>{% endif %}
+
+<div class="colunas">
+<div>
+  {% if pode_receber %}
+  <section class="cartao acao">
+    <h2>Confirmar recebimento</h2>
+    <p>O cartório passa a ver que a guia está com a prefeitura.</p>
+    <form method="post" action="{% url 'receber' guia.pk %}">{% csrf_token %}<button class="principal">Confirmar recebimento</button></form>
+  </section>
+  {% endif %}
+
+  {% if pode_concluir %}
+  <section class="cartao acao">
+    <h2>Concluir a guia</h2>
+    <p>Confira o <a href="{% url 'anexo' tem_comprovante.pk %}" target="_blank">comprovante</a> antes. Depois de concluída, a guia não muda mais.</p>
+    <form method="post" action="{% url 'concluir' guia.pk %}">{% csrf_token %}<button class="principal">Concluir guia</button></form>
+  </section>
+  {% endif %}
+
+  {% if devolucao %}
+  <section class="cartao acao">
+    <h2>Devolver ao cartório</h2>
+    <p>Envie tudo junto ou conforme for ficando pronto. Em caso de isenção ou imunidade, anexe a declaração no lugar do comprovante.</p>
+    <form method="post" enctype="multipart/form-data" action="{% url 'devolver' guia.pk %}">
+      {% csrf_token %}
+      {% for e in devolucao.non_field_errors %}<p class="erro">{{ e }}</p>{% endfor %}
+      <div class="dupla">{% for campo in devolucao %}{% include "_campo.html" %}{% endfor %}</div>
+      <button class="principal">Enviar ao cartório</button>
+    </form>
+  </section>
+  {% endif %}
+
+  <section class="cartao">
+    <h2>Documentos</h2>
+    <ul class="documentos">
+    {% for a in anexos %}
+      <li{% if a.substituido %} class="substituido"{% endif %}>
+        <a href="{% url 'anexo' a.pk %}" target="_blank">{{ a.get_tipo_display }}</a>{% if a.substituido %} (substituído){% endif %}
+        <small>{{ a.nome_original }} · {{ a.enviado_por.nome }}, {{ a.enviado_em|date:"d/m/Y H:i" }}</small></li>
+    {% endfor %}
+    </ul>
+    {% if comprovante %}
+    <details{% if comprovante.errors %} open{% endif %}><summary>{% if tem_comprovante %}Substituir o comprovante{% else %}O cliente trouxe o comprovante? Anexar{% endif %}</summary>
+      <form method="post" enctype="multipart/form-data" action="{% url 'comprovar' guia.pk %}">{% csrf_token %}
+        {% include "_campo.html" with campo=comprovante.comprovante %}<button>Anexar comprovante</button></form>
+    </details>
+    {% endif %}
+  </section>
+
+  <section class="cartao">
+    <h2>Dados da guia</h2>
+    <dl>
+      <dt>Adquirente</dt><dd>{{ guia.adquirente }}</dd>
+      <dt>Transmitente</dt><dd>{{ guia.transmitente }}</dd>
+      <dt>Matrícula</dt><dd>{{ guia.matricula }}</dd>
+      {% if guia.protocolo %}<dt>Protocolo do cartório</dt><dd>{{ guia.protocolo }}</dd>{% endif %}
+      {% if guia.inscricao %}<dt>Inscrição municipal</dt><dd>{{ guia.inscricao }}</dd>{% endif %}
+      <dt>Valor declarado</dt><dd>{% if guia.valor_declarado is not None %}R$ {{ guia.valor_declarado }}{% else %}não informado{% endif %}</dd>
+      <dt>Valor avaliado</dt><dd>{% if guia.valor_avaliado is not None %}R$ {{ guia.valor_avaliado }}{% else %}aguardando a prefeitura{% endif %}</dd>
+      <dt>Valor do imposto</dt><dd>{% if guia.valor_imposto is not None %}R$ {{ guia.valor_imposto }}{% else %}não informado{% endif %}</dd>
+    </dl>
+  </section>
+
+  {% if pode_excluir %}
+  <details class="cartao perigo"><summary>Excluir a guia</summary>
+    <p>A prefeitura ainda não a recebeu. Ela some da lista deles e fica guardada, com o histórico, só para o cartório.</p>
+    <form method="post" action="{% url 'excluir' guia.pk %}">{% csrf_token %}<button class="vermelho">Excluir guia</button></form>
+  </details>
+  {% endif %}
+  {% if cancelamento %}
+  <details class="cartao perigo"{% if cancelamento.errors %} open{% endif %}><summary>Cancelar a guia</summary>
+    <p>A prefeitura já a recebeu, então ela não pode ser excluída. O motivo fica visível para os dois lados.</p>
+    <form method="post" action="{% url 'cancelar' guia.pk %}">{% csrf_token %}
+      {% include "_campo.html" with campo=cancelamento.motivo %}<button class="vermelho">Cancelar guia</button></form>
+  </details>
+  {% endif %}
+</div>
+
+<section class="cartao historico">
+  <h2>Histórico</h2>
+  <ol>
+  {% for e in eventos %}
+    <li><strong>{{ e.acao }}</strong>{% if e.detalhe %}<span>{{ e.detalhe }}</span>{% endif %}
+      <small>{{ e.usuario.nome }} ({{ e.usuario.get_orgao_display }}), {{ e.quando|date:"d/m/Y H:i" }}</small></li>
+  {% endfor %}
+  </ol>
+</section>
+</div>
+{% endblock %}

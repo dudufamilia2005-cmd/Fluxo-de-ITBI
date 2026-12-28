@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block titulo %}Usuários{% endblock %}
+{% block corpo %}
+<h1>Usuários: {{ user.get_orgao_display }}</h1>
+<div class="colunas">
+<div class="cartao rola">
+<table>
+  <thead><tr><th>Nome</th><th>Último acesso</th><th></th></tr></thead>
+  <tbody>
+  {% for u in usuarios %}
+  <tr>
+    <td>{{ u.nome }}<small>{{ u.username }}{% if u.administrador %} · administrador{% endif %}{% if not u.is_active %} · desativado{% endif %}</small></td>
+    <td>{{ u.last_login|date:"d/m/Y H:i"|default:"nunca" }}</td>
+    <td class="acoes">
+      {% if u.is_active %}<form method="post" action="{% url 'redefinir_senha' u.pk %}">{% csrf_token %}<button>Nova senha</button></form>{% endif %}
+      {% if u != user %}<form method="post" action="{% url 'alternar_acesso' u.pk %}">{% csrf_token %}<button>{% if u.is_active %}Desativar{% else %}Reativar{% endif %}</button></form>{% endif %}
+    </td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+<form method="post" class="cartao">
+  {% csrf_token %}
+  <h2>Novo usuário</h2>
+  {% include "_campo.html" with campo=form.first_name %}
+  {% include "_campo.html" with campo=form.last_name %}
+  {% include "_campo.html" with campo=form.username %}
+  <label class="marcar">{{ form.administrador }} Pode administrar usuários</label>
+  <button class="principal">Criar usuário</button>
+</form>
+</div>
+{% endblock %}

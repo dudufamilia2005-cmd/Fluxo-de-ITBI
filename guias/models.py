@@ -1,0 +1,133 @@
+from pathlib import Path
+from uuid import uuid4
+
+from django.contrib.auth.models import AbstractUser
+from django.db import models
+from django.utils import timezone
+
+
+class Orgao(models.TextChoices):
+    CARTORIO = "cartorio", "Cartório"
+    PREFEITURA = "prefeitura", "Prefeitura"
+
+
+class Usuario(AbstractUser):
+    orgao = models.CharField("órgão", max_length=10, choices=Orgao)
+    administrador = models.BooleanField(
+        "administra os usuários do seu órgão", default=False
+    )
+    trocar_senha = models.BooleanField(default=True)
+    falhas = models.PositiveSmallIntegerField(default=0)
+    bloqueado_ate = models.DateTimeField(null=True, blank=True)
+
+    @property
+    def nome(self):
+        return self.get_full_name() or self.username
+
+    @property
+    def do_cartorio(self):
+        return self.orgao == Orgao.CARTORIO
+
+    @property
+    def da_prefeitura(self):
+        return self.orgao == Orgao.PREFEITURA
+
+
+class Etapa(models.TextChoices):
+    ENVIADA = "enviada", "Enviada"
+    RECEBIDA = "recebida", "Em análise"
+    AVALIADA = "avaliada", "Aguardando pagamento"
+    PAGA = "paga", "Pronta para concluir"
+    CONCLUIDA = "concluida", "Concluída"
+    CANCELADA = "cancelada", "Cancelada"
+    EXCLUIDA = "excluida", "Excluída"
+
+
+CAMINHO = [Etapa.ENVIADA, Etapa.RECEBIDA, Etapa.AVALIADA, Etapa.PAGA, Etapa.CONCLUIDA]
+EM_ANDAMENTO = CAMINHO[:-1]
+NA_PREFEITURA = [Etapa.RECEBIDA, Etapa.AVALIADA, Etapa.PAGA]
+
+
+class Guia(models.Model):
+    adquirente = models.CharField(max_length=200)
+    transmitente = models.CharField(max_length=200)
+    matricula = models.CharField("matrícula", max_length=30)
+    protocolo = models.CharField("protocolo do cartório", max_length=30, blank=True)
+    inscricao = models.CharField("inscrição municipal", max_length=40, blank=True)
+    valor_declarado = models.DecimalField(
+        max_digits=14, decimal_places=2, null=True, blank=True
+    )
+    valor_avaliado = models.DecimalField(
+        max_digits=14, decimal_places=2, null=True, blank=True
+    )
+    valor_imposto = models.DecimalField(
+        "valor do imposto", max_digits=14, decimal_places=2, null=True, blank=True
+    )
+    etapa = models.CharField(max_length=10, choices=Etapa, default=Etapa.ENVIADA)
+    etapa_desde = models.DateTimeField(default=timezone.now)
+    criada_em = models.DateTimeField(auto_now_add=True)
+    criada_por = models.ForeignKey(Usuario, models.PROTECT, related_name="+")
+
+    class Meta:
+        indexes = [models.Index(fields=["etapa", "etapa_desde"])]
+
+    @property
+    def numero(self):
+        return f"{self.pk:04d}"
+
+    def __str__(self):
+        return f"Guia {self.numero}"
+
+    @property
+    def dias_na_etapa(self):
+        hoje = timezone.localdate()
+        return (hoje - timezone.localdate(self.etapa_desde)).days
+
+    def anexo(self, tipo):
+        return self.anexos.filter(tipo=tipo, substituido=False).first()
+
+
+def _caminho(anexo, nome):
+    # O nome dado pelo usuário nunca vira caminho no disco.
+    return f"{anexo.guia_id}/{uuid4().hex}{Path(nome).suffix.lower()}"
+
+
+class Anexo(models.Model):
+    class Tipo(models.TextChoices):
+        GUIA = "guia", "Guia enviada"
+        ASSINADA = "assinada", "Guia assinada pela prefeitura"
+        COMPROVANTE = "comprovante", "Comprovante de pagamento"
+
+    guia = models.ForeignKey(Guia, models.PROTECT, related_name="anexos")
+    tipo = models.CharField(max_length=12, choices=Tipo)
+    arquivo = models.FileField(upload_to=_caminho)
+    nome_original = models.CharField(max_length=255)
+    mime = models.CharField(max_length=40)
+    sha256 = models.CharField(max_length=64)
+    # Mandar de novo não apaga o anterior: ele continua no histórico.
+    substituido = models.BooleanField(default=False)
+    enviado_em = models.DateTimeField(auto_now_add=True)
+    enviado_por = models.ForeignKey(Usuario, models.PROTECT, related_name="+")
+
+    class Meta:
+        ordering = ["enviado_em", "pk"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["guia", "tipo"],
+                condition=models.Q(substituido=False),
+                name="um_anexo_vigente_por_tipo",
+            )
+        ]
+
+
+class Evento(models.Model):
+    """O histórico. Só se acrescenta; nenhuma tela altera ou apaga."""
+
+    guia = models.ForeignKey(Guia, models.PROTECT, related_name="eventos")
+    usuario = models.ForeignKey(Usuario, models.PROTECT, related_name="+")
+    acao = models.CharField(max_length=120)
+    detalhe = models.TextField(blank=True)
+    quando = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-quando", "-pk"]

@@ -1,0 +1,31 @@
+{% load static %}<!doctype html>
+<html lang="pt-br">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block titulo %}Guias{% endblock %} · Fluxo de ITBI</title>
+  <link rel="stylesheet" href="{% static 'estilo.css' %}">
+  <script src="{% static 'app.js' %}" defer></script>
+</head>
+<body>
+{% if user.is_authenticated %}
+<header class="topo">
+  <a class="marca" href="{% url 'lista' %}"><span class="selo">ITBI</span>
+    <span><strong>Fluxo de ITBI</strong><small>{{ user.get_orgao_display }}</small></span></a>
+  <nav>
+    {% if not user.trocar_senha %}
+    <a href="{% url 'lista' %}">Guias</a>
+    {% if user.administrador %}<a href="{% url 'usuarios' %}">Usuários</a>{% endif %}
+    <a href="{% url 'trocar_senha' %}">Senha</a>
+    {% endif %}
+    <span class="quem">{{ user.nome }}</span>
+    <form method="post" action="{% url 'sair' %}">{% csrf_token %}<button class="link">Sair</button></form>
+  </nav>
+</header>
+{% endif %}
+<main>
+  {% for m in messages %}<p class="aviso {{ m.tags }}" role="status">{{ m }}</p>{% endfor %}
+  {% block corpo %}{% endblock %}
+</main>
+</body>
+</html>

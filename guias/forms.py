@@ -1,0 +1,130 @@
+from datetime import timedelta
+
+from django import forms
+from django.contrib.auth.forms import AuthenticationForm
+from django.db.models import F
+from django.utils import timezone
+
+from .models import Guia, Usuario
+
+TAMANHO_MAXIMO = 15 * 1024 * 1024
+TENTATIVAS = 5
+BLOQUEIO = timedelta(minutes=15)
+
+PDF = {b"%PDF-": ("application/pdf", ".pdf")}
+IMAGENS = {
+    b"\xff\xd8\xff": ("image/jpeg", ".jpg"),
+    b"\x89PNG\r\n\x1a\n": ("image/png", ".png"),
+}
+
+
+class ArquivoField(forms.FileField):
+    """Confere o conteúdo, não a extensão: é ele que o navegador vai abrir."""
+
+    def __init__(self, *, imagens=False, **kw):
+        self.tipos = PDF | IMAGENS if imagens else PDF
+        self.descricao = "PDF, JPG ou PNG" if imagens else "PDF"
+        aceita = ",".join(ext for _, ext in self.tipos.values())
+        kw.setdefault("widget", forms.FileInput(attrs={"accept": aceita}))
+        super().__init__(**kw)
+
+    def clean(self, dado, inicial=None):
+        arquivo = super().clean(dado, inicial)
+        if not arquivo:
+            return None
+        if arquivo.size > TAMANHO_MAXIMO:
+            raise forms.ValidationError("O arquivo passa de 15 MB.")
+        inicio = arquivo.read(16)
+        arquivo.seek(0)
+        for assinatura, (mime, extensao) in self.tipos.items():
+            if inicio.startswith(assinatura):
+                arquivo.mime = mime
+                if not arquivo.name.lower().endswith(extensao):
+                    arquivo.name += extensao
+                return arquivo
+        raise forms.ValidationError(f"O arquivo precisa ser {self.descricao}.")
+
+
+class ValorField(forms.DecimalField):
+    """Aceita como se escreve aqui: 250.000,00, com ou sem R$."""
+
+    def __init__(self, **kw):
+        super().__init__(
+            max_digits=14, decimal_places=2, min_value=0, localize=True,
+            widget=forms.TextInput(attrs={"inputmode": "decimal", "placeholder": "0,00"}),
+            **kw,
+        )
+
+    def to_python(self, valor):
+        if isinstance(valor, str):
+            valor = valor.replace("R$", "").replace("\xa0", "").replace(" ", "")
+        return super().to_python(valor)
+
+
+class GuiaForm(forms.ModelForm):
+    valor_declarado = ValorField(label="Valor declarado", required=False)
+    arquivo = ArquivoField(label="Guia de ITBI (PDF)")
+
+    class Meta:
+        model = Guia
+        fields = [
+            "adquirente", "transmitente", "matricula",
+            "protocolo", "inscricao", "valor_declarado",
+        ]
+
+    def dados(self):
+        return {c: self.cleaned_data[c] for c in self.Meta.fields}
+
+
+class DevolucaoForm(forms.Form):
+    avaliado = ValorField(label="Valor avaliado", required=False)
+    imposto = ValorField(label="Valor do imposto", required=False)
+    assinada = ArquivoField(label="Guia assinada (PDF)", required=False)
+    comprovante = ArquivoField(
+        label="Comprovante do DUAM", required=False, imagens=True
+    )
+
+    def clean(self):
+        dados = super().clean()
+        if not self.errors and all(v is None for v in dados.values()):
+            raise forms.ValidationError("Informe um valor ou anexe um documento.")
+        return dados
+
+
+class ComprovanteForm(forms.Form):
+    comprovante = ArquivoField(label="Comprovante do DUAM", imagens=True)
+
+
+class CancelamentoForm(forms.Form):
+    motivo = forms.CharField(max_length=500, widget=forms.Textarea(attrs={"rows": 2}))
+
+
+class UsuarioForm(forms.ModelForm):
+    first_name = forms.CharField(label="Nome", max_length=150)
+    last_name = forms.CharField(label="Sobrenome", max_length=150)
+
+    class Meta:
+        model = Usuario
+        fields = ["first_name", "last_name", "username", "administrador"]
+        help_texts = {"username": ""}
+
+
+class EntrarForm(AuthenticationForm):
+    """Cinco erros seguidos bloqueiam o usuário por quinze minutos."""
+
+    def clean(self):
+        alvo = Usuario.objects.filter(username=self.cleaned_data.get("username"))
+        if alvo.filter(bloqueado_ate__gt=timezone.now()).exists():
+            raise forms.ValidationError(
+                "Muitas tentativas. Aguarde 15 minutos ou fale com o administrador."
+            )
+        try:
+            dados = super().clean()
+        except forms.ValidationError:
+            alvo.update(falhas=F("falhas") + 1)
+            alvo.filter(falhas__gte=TENTATIVAS).update(
+                falhas=0, bloqueado_ate=timezone.now() + BLOQUEIO
+            )
+            raise
+        alvo.update(falhas=0, bloqueado_ate=None)
+        return dados

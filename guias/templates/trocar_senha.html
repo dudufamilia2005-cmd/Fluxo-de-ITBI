@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block titulo %}Senha{% endblock %}
+{% block corpo %}
+<form method="post" class="cartao estreito">
+  {% csrf_token %}
+  <h1>Escolha sua senha</h1>
+  <p class="fraco">{% if user.trocar_senha %}A senha que você recebeu é provisória. {% endif %}Use pelo menos 10 caracteres, com letras.</p>
+  {% for campo in form %}{% include "_campo.html" %}{% endfor %}
+  <button class="principal">Salvar senha</button>
+</form>
+{% endblock %}

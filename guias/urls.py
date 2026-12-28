@@ -1,0 +1,27 @@
+from django.contrib.auth.views import LoginView, LogoutView
+from django.urls import path
+
+from . import views
+from .forms import EntrarForm
+
+urlpatterns = [
+    path("", views.lista, name="lista"),
+    path("guias/nova/", views.nova, name="nova"),
+    path("guias/<int:pk>/", views.guia, name="guia"),
+    path("guias/<int:pk>/receber/", views.receber, name="receber"),
+    path("guias/<int:pk>/devolver/", views.devolver, name="devolver"),
+    path("guias/<int:pk>/comprovar/", views.comprovar, name="comprovar"),
+    path("guias/<int:pk>/concluir/", views.concluir, name="concluir"),
+    path("guias/<int:pk>/excluir/", views.excluir, name="excluir"),
+    path("guias/<int:pk>/cancelar/", views.cancelar, name="cancelar"),
+    path("anexos/<int:pk>/", views.anexo, name="anexo"),
+    path("usuarios/", views.usuarios, name="usuarios"),
+    path("usuarios/<int:pk>/senha/", views.redefinir_senha, name="redefinir_senha"),
+    path("usuarios/<int:pk>/acesso/", views.alternar_acesso, name="alternar_acesso"),
+    path("senha/", views.TrocarSenha.as_view(), name="trocar_senha"),
+    path("sair/", LogoutView.as_view(), name="sair"),
+    path("entrar/", LoginView.as_view(
+        template_name="entrar.html", authentication_form=EntrarForm,
+        redirect_authenticated_user=True,
+    ), name="entrar"),
+]

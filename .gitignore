@@ -1,0 +1,10 @@
+# O repositório é público: nada de dado real, anexo ou chave entra aqui.
+/dados/
+.env
+.env.*
+*.sqlite3*
+*.pdf
+.venv/
+__pycache__/
+*.pyc
+/.claude/

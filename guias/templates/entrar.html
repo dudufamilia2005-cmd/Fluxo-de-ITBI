@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block titulo %}Entrar{% endblock %}
+{% block corpo %}
+<form method="post" class="cartao estreito">
+  {% csrf_token %}
+  <span class="selo">ITBI</span>
+  <h1>Fluxo de ITBI</h1>
+  <p class="fraco">Cartório e Prefeitura</p>
+  {% for e in form.non_field_errors %}<p class="aviso error" role="alert">{{ e }}</p>{% endfor %}
+  {% include "_campo.html" with campo=form.username %}
+  {% include "_campo.html" with campo=form.password %}
+  <input type="hidden" name="next" value="{{ next }}">
+  <button class="principal">Entrar</button>
+</form>
+{% endblock %}

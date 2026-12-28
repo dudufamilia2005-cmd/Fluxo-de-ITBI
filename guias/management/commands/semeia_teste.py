@@ -1,0 +1,84 @@
+"""Usuários e guias fictícios, para experimentar na própria máquina."""
+from datetime import timedelta
+from decimal import Decimal
+
+from django.conf import settings
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.core.management.base import BaseCommand, CommandError
+from django.db import transaction
+from django.utils import timezone
+
+from guias import fluxo
+from guias.models import Guia, Orgao, Usuario
+
+# Senha pública, só para teste: o comando se recusa a rodar em produção.
+SENHA = "teste-itbi-local"
+USUARIOS = [
+    ("cartorio.admin", "Ana", "Teste", Orgao.CARTORIO, True),
+    ("cartorio", "Bruno", "Teste", Orgao.CARTORIO, False),
+    ("prefeitura.admin", "Célia", "Teste", Orgao.PREFEITURA, True),
+    ("prefeitura", "Davi", "Teste", Orgao.PREFEITURA, False),
+]
+
+
+def pdf(texto, nome="ficticio.pdf"):
+    """Um PDF mínimo e válido, sem depender de biblioteca."""
+    fluxo_pdf = f"BT /F1 18 Tf 60 760 Td ({texto}) Tj ET".encode("latin-1")
+    objetos = [
+        b"<</Type/Catalog/Pages 2 0 R>>",
+        b"<</Type/Pages/Kids[3 0 R]/Count 1>>",
+        b"<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]/Contents 4 0 R"
+        b"/Resources<</Font<</F1 5 0 R>>>>>>",
+        b"<</Length %d>>stream\n%s\nendstream" % (len(fluxo_pdf), fluxo_pdf),
+        b"<</Type/Font/Subtype/Type1/BaseFont/Helvetica/Encoding/WinAnsiEncoding>>",
+    ]
+    saida, posicoes = b"%PDF-1.4\n", []
+    for i, objeto in enumerate(objetos, 1):
+        posicoes.append(len(saida))
+        saida += b"%d 0 obj%s endobj\n" % (i, objeto)
+    inicio = len(saida)
+    saida += b"xref\n0 6\n0000000000 65535 f \n"
+    saida += b"".join(b"%010d 00000 n \n" % p for p in posicoes)
+    saida += b"trailer<</Size 6/Root 1 0 R>>\nstartxref\n%d\n%%%%EOF" % inicio
+    arquivo = SimpleUploadedFile(nome, saida, "application/pdf")
+    arquivo.mime = "application/pdf"
+    return arquivo
+
+
+class Command(BaseCommand):
+    help = __doc__
+
+    @transaction.atomic
+    def handle(self, **opcoes):
+        if settings.PRODUCAO:
+            raise CommandError("Só na máquina local, nunca em produção.")
+        if Usuario.objects.exists():
+            raise CommandError("Já há usuários no banco; nada foi alterado.")
+        for login, nome, sobrenome, orgao, administra in USUARIOS:
+            Usuario.objects.create_user(
+                login, password=SENHA, first_name=nome, last_name=sobrenome,
+                orgao=orgao, administrador=administra, trocar_senha=False,
+            )
+        cartorio = Usuario.objects.get(username="cartorio")
+        prefeitura = Usuario.objects.get(username="prefeitura")
+
+        nomes = ["Comprador Um", "Compradora Dois", "Comprador Três", "Compradora Quatro"]
+        for i, nome in enumerate(nomes):
+            guia = fluxo.envia(cartorio, {
+                "adquirente": f"{nome} (fictício)",
+                "transmitente": f"Vendedor {i + 1} (fictício)",
+                "matricula": f"99.90{i}", "protocolo": f"T-{i + 1}",
+                "valor_declarado": Decimal("180000") + i * 25000,
+            }, pdf(f"Guia de ITBI ficticia {i + 1}", "guia.pdf"))
+            if i >= 1:
+                fluxo.recebe(guia, prefeitura)
+            if i >= 2:
+                fluxo.devolve(
+                    guia, prefeitura, Decimal("230000"), Decimal("4600"),
+                    pdf("Guia assinada ficticia", "assinada.pdf"),
+                    pdf("Comprovante ficticio", "duam.pdf") if i == 3 else None,
+                )
+            Guia.objects.filter(pk=guia.pk).update(
+                etapa_desde=timezone.now() - timedelta(days=i * 2)
+            )
+        self.stdout.write("Criados 4 usuários e 4 guias. A senha está neste arquivo.")

@@ -1,0 +1,273 @@
+"""O que não pode quebrar: quem vê o quê, quem faz o quê, e em que etapa."""
+import shutil
+import tempfile
+from decimal import Decimal
+
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.core.management import CommandError, call_command
+from django.test import TestCase, override_settings
+from django.urls import reverse
+
+from . import fluxo
+from .management.commands.semeia_teste import pdf
+from .models import Anexo, Etapa, Guia, Orgao, Usuario
+
+SENHA = "senha-de-teste-1"
+
+
+class Base(TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.pasta = tempfile.mkdtemp()
+        cls.troca = override_settings(MEDIA_ROOT=cls.pasta)
+        cls.troca.enable()
+        super().setUpClass()
+
+    @classmethod
+    def tearDownClass(cls):
+        super().tearDownClass()
+        cls.troca.disable()
+        shutil.rmtree(cls.pasta, ignore_errors=True)
+
+    @classmethod
+    def setUpTestData(cls):
+        def cria(login, orgao, **kw):
+            return Usuario.objects.create_user(
+                login, password=SENHA, orgao=orgao, **{"trocar_senha": False, **kw}
+            )
+
+        cls.cartorio = cria("cartorio", Orgao.CARTORIO, administrador=True)
+        cls.prefeitura = cria("prefeitura", Orgao.PREFEITURA, administrador=True)
+        cls.comum = cria("comum", Orgao.CARTORIO)
+
+    def guia(self, etapa=Etapa.ENVIADA):
+        guia = fluxo.envia(self.cartorio, {
+            "adquirente": "Fulana", "transmitente": "Beltrano", "matricula": "26.714",
+        }, pdf("guia"))
+        if etapa != Etapa.ENVIADA:
+            fluxo.recebe(guia, self.prefeitura)
+        if etapa in (Etapa.AVALIADA, Etapa.PAGA):
+            fluxo.devolve(guia, self.prefeitura, Decimal("100"), None, pdf("assinada"))
+        if etapa == Etapa.PAGA:
+            fluxo.comprova(guia, self.cartorio, pdf("duam"))
+        guia.refresh_from_db()
+        self.assertEqual(guia.etapa, etapa)
+        return guia
+
+    def posta(self, usuario, nome, guia, **dados):
+        self.client.force_login(usuario)
+        resposta = self.client.post(reverse(nome, args=[guia.pk]), dados)
+        guia.refresh_from_db()
+        return resposta
+
+
+class Fluxo(Base):
+    def test_caminho_completo_pela_tela(self):
+        self.client.force_login(self.cartorio)
+        r = self.client.post(reverse("nova"), {
+            "adquirente": "Fulana", "transmitente": "Beltrano", "matricula": "1",
+            "valor_declarado": "R$ 250.000,00", "arquivo": pdf("guia"),
+        })
+        guia = Guia.objects.get()
+        self.assertRedirects(r, reverse("guia", args=[guia.pk]))
+        self.assertEqual(guia.valor_declarado, Decimal("250000.00"))
+        self.posta(self.prefeitura, "receber", guia)
+        self.assertEqual(guia.etapa, Etapa.RECEBIDA)
+        self.posta(self.prefeitura, "devolver", guia, avaliado="300.000,00",
+                   imposto="6.000,00", assinada=pdf("a"), comprovante=pdf("c"))
+        self.assertEqual((guia.etapa, guia.valor_avaliado), (Etapa.PAGA, Decimal("300000")))
+        self.posta(self.cartorio, "concluir", guia)
+        self.assertEqual(guia.etapa, Etapa.CONCLUIDA)
+
+    def test_devolucao_aos_poucos_em_qualquer_ordem(self):
+        guia = self.guia(Etapa.RECEBIDA)
+        self.posta(self.prefeitura, "devolver", guia, comprovante=pdf("c"))
+        self.assertEqual(guia.etapa, Etapa.RECEBIDA)
+        self.posta(self.prefeitura, "devolver", guia, assinada=pdf("a"))
+        self.assertEqual(guia.etapa, Etapa.RECEBIDA)
+        self.posta(self.prefeitura, "devolver", guia, avaliado="100,00")
+        self.assertEqual(guia.etapa, Etapa.PAGA)
+
+    def test_devolucao_vazia_e_recusada(self):
+        guia = self.guia(Etapa.RECEBIDA)
+        r = self.posta(self.prefeitura, "devolver", guia)
+        self.assertContains(r, "Informe um valor", status_code=422)
+
+    def test_so_conclui_com_comprovante(self):
+        guia = self.guia(Etapa.AVALIADA)
+        self.posta(self.cartorio, "concluir", guia)
+        self.assertEqual(guia.etapa, Etapa.AVALIADA)
+
+    def test_excluir_so_antes_do_recebimento(self):
+        guia = self.guia()
+        self.posta(self.cartorio, "excluir", guia)
+        self.assertEqual(guia.etapa, Etapa.EXCLUIDA)
+        self.assertEqual(guia.eventos.first().usuario, self.cartorio)
+        for etapa in (Etapa.RECEBIDA, Etapa.AVALIADA, Etapa.PAGA):
+            guia = self.guia(etapa)
+            self.posta(self.cartorio, "excluir", guia)
+            self.assertEqual(guia.etapa, etapa)
+
+    def test_objeto_velho_na_memoria_nao_vale(self):
+        """O cartório abriu a tela antes; a prefeitura recebeu nesse meio-tempo."""
+        guia = self.guia()
+        velha = Guia.objects.get(pk=guia.pk)
+        fluxo.recebe(guia, self.prefeitura)
+        with self.assertRaises(fluxo.FluxoInvalido):
+            fluxo.exclui(velha, self.cartorio)
+
+    def test_cancelar_exige_motivo_e_recebimento(self):
+        guia = self.guia(Etapa.RECEBIDA)
+        self.assertEqual(self.posta(self.cartorio, "cancelar", guia).status_code, 422)
+        self.assertEqual(guia.etapa, Etapa.RECEBIDA)
+        self.posta(self.cartorio, "cancelar", guia, motivo="Desistência")
+        self.assertEqual(guia.etapa, Etapa.CANCELADA)
+        self.assertEqual(guia.eventos.first().detalhe, "Desistência")
+        enviada = self.guia()
+        self.posta(self.cartorio, "cancelar", enviada, motivo="x")
+        self.assertEqual(enviada.etapa, Etapa.ENVIADA)
+
+    def test_concluida_nao_muda_mais(self):
+        guia = self.guia(Etapa.PAGA)
+        fluxo.conclui(guia, self.cartorio)
+        self.posta(self.prefeitura, "devolver", guia, avaliado="1,00")
+        self.posta(self.cartorio, "comprovar", guia, comprovante=pdf("x"))
+        self.posta(self.cartorio, "cancelar", guia, motivo="x")
+        self.assertEqual((guia.etapa, guia.valor_avaliado), (Etapa.CONCLUIDA, Decimal("100")))
+        self.assertEqual(guia.anexos.count(), 3)
+
+    def test_substituir_guarda_o_anterior(self):
+        guia = self.guia(Etapa.PAGA)
+        fluxo.comprova(guia, self.cartorio, pdf("outro"))
+        tipos = guia.anexos.filter(tipo=Anexo.Tipo.COMPROVANTE)
+        self.assertEqual(tipos.count(), 2)
+        self.assertEqual(tipos.filter(substituido=False).count(), 1)
+
+
+class Permissoes(Base):
+    def test_cada_orgao_so_faz_o_seu(self):
+        casos = [
+            (self.cartorio, "receber", Etapa.ENVIADA, {}),
+            (self.cartorio, "devolver", Etapa.RECEBIDA, {"avaliado": "1"}),
+            (self.prefeitura, "excluir", Etapa.ENVIADA, {}),
+            (self.prefeitura, "cancelar", Etapa.RECEBIDA, {"motivo": "x"}),
+            (self.prefeitura, "concluir", Etapa.PAGA, {}),
+        ]
+        for usuario, nome, etapa, dados in casos:
+            with self.subTest(nome):
+                guia = self.guia(etapa)
+                self.assertEqual(self.posta(usuario, nome, guia, **dados).status_code, 403)
+                self.assertEqual(guia.etapa, etapa)
+        self.client.force_login(self.prefeitura)
+        self.assertEqual(self.client.get(reverse("nova")).status_code, 403)
+
+    def test_sem_login_nada_abre(self):
+        guia = self.guia()
+        for url in (reverse("lista"), reverse("guia", args=[guia.pk]),
+                    reverse("anexo", args=[guia.anexos.get().pk]), reverse("usuarios")):
+            with self.subTest(url):
+                self.assertRedirects(self.client.get(url), f"{reverse('entrar')}?next={url}")
+
+    def test_prefeitura_nao_ve_a_excluida_nem_o_anexo(self):
+        guia = self.guia()
+        anexo = reverse("anexo", args=[guia.anexos.get().pk])
+        fluxo.exclui(guia, self.cartorio)
+        self.client.force_login(self.prefeitura)
+        self.assertEqual(self.client.get(reverse("guia", args=[guia.pk])).status_code, 404)
+        self.assertEqual(self.client.get(anexo).status_code, 404)
+        self.assertNotContains(self.client.get(reverse("lista") + "?etapa=todas"), "Fulana")
+        self.assertNotContains(self.client.get(reverse("lista") + "?etapa=excluida"), "Fulana")
+        self.client.force_login(self.cartorio)
+        self.assertContains(self.client.get(reverse("lista") + "?etapa=excluida"), "Fulana")
+
+    def test_administrador_so_mexe_no_proprio_orgao(self):
+        self.client.force_login(self.cartorio)
+        for nome in ("redefinir_senha", "alternar_acesso"):
+            r = self.client.post(reverse(nome, args=[self.prefeitura.pk]))
+            self.assertEqual(r.status_code, 404)
+        self.client.post(reverse("usuarios"), {
+            "first_name": "N", "last_name": "S", "username": "novo", "orgao": "prefeitura",
+        })
+        self.assertEqual(Usuario.objects.get(username="novo").orgao, Orgao.CARTORIO)
+        self.client.force_login(self.comum)
+        self.assertEqual(self.client.get(reverse("usuarios")).status_code, 403)
+
+
+class Acesso(Base):
+    def entra(self, senha, login="comum"):
+        return self.client.post(reverse("entrar"), {"username": login, "password": senha})
+
+    def test_cinco_erros_bloqueiam_ate_a_senha_certa(self):
+        for _ in range(5):
+            self.entra("errada")
+        self.assertContains(self.entra(SENHA), "Muitas tentativas")
+        self.assertNotIn("_auth_user_id", self.client.session)
+
+    def test_senha_provisoria_obriga_a_troca(self):
+        self.client.force_login(self.cartorio)
+        r = self.client.post(reverse("redefinir_senha", args=[self.comum.pk]))
+        self.client.logout()
+        self.entra(r.context["senha"])
+        self.assertRedirects(self.client.get(reverse("lista")), reverse("trocar_senha"))
+        self.client.post(reverse("trocar_senha"), {
+            "old_password": r.context["senha"],
+            "new_password1": "outra-senha-boa-9", "new_password2": "outra-senha-boa-9",
+        })
+        self.assertEqual(self.client.get(reverse("lista")).status_code, 200)
+
+    def test_desativado_perde_a_sessao_aberta(self):
+        self.client.force_login(self.comum)
+        Usuario.objects.filter(pk=self.comum.pk).update(is_active=False)
+        self.assertEqual(self.client.get(reverse("lista")).status_code, 302)
+
+
+class Arquivos(Base):
+    def envia(self, arquivo):
+        guia = self.guia(Etapa.AVALIADA)
+        r = self.posta(self.cartorio, "comprovar", guia, comprovante=arquivo)
+        return guia, r
+
+    def test_html_disfarcado_de_pdf_e_recusado(self):
+        guia, r = self.envia(SimpleUploadedFile("x.pdf", b"<script>alert(1)</script>"))
+        self.assertEqual((r.status_code, guia.etapa), (422, Etapa.AVALIADA))
+
+    def test_foto_vale_como_comprovante_mas_nao_como_guia(self):
+        foto = b"\xff\xd8\xff\xe0" + b"0" * 50
+        guia, _ = self.envia(SimpleUploadedFile("foto.html", foto))
+        self.assertEqual(guia.etapa, Etapa.PAGA)
+        anexo = guia.anexo(Anexo.Tipo.COMPROVANTE)
+        self.assertTrue(anexo.arquivo.name.endswith(".jpg"))
+        r = self.client.get(reverse("anexo", args=[anexo.pk]))
+        self.assertEqual(r["Content-Type"], "image/jpeg")
+        self.assertEqual(r["X-Content-Type-Options"], "nosniff")
+        self.assertEqual(b"".join(r.streaming_content), foto)
+        r = self.client.post(reverse("nova"), {
+            "adquirente": "a", "transmitente": "b", "matricula": "1",
+            "arquivo": SimpleUploadedFile("g.pdf", foto),
+        })
+        self.assertContains(r, "precisa ser PDF")
+
+
+class Lista(Base):
+    def test_busca_acha_em_qualquer_etapa(self):
+        guia = self.guia(Etapa.PAGA)
+        fluxo.conclui(guia, self.cartorio)
+        self.client.force_login(self.prefeitura)
+        self.assertNotContains(self.client.get(reverse("lista")), "Fulana")
+        for termo in ("fulana", "26.714", guia.numero):
+            with self.subTest(termo):
+                self.assertContains(self.client.get(reverse("lista"), {"q": termo}), "Beltrano")
+
+    def test_telas_abrem_em_todas_as_etapas(self):
+        for etapa in (Etapa.ENVIADA, Etapa.RECEBIDA, Etapa.AVALIADA, Etapa.PAGA):
+            guia = self.guia(etapa)
+            for usuario in (self.cartorio, self.prefeitura):
+                self.client.force_login(usuario)
+                r = self.client.get(reverse("guia", args=[guia.pk]))
+                self.assertContains(r, guia.get_etapa_display())
+
+    def test_semente_recusa_banco_com_gente_e_producao(self):
+        with self.assertRaises(CommandError):
+            call_command("semeia_teste")
+        with override_settings(PRODUCAO=True), self.assertRaises(CommandError):
+            call_command("semeia_teste")
