@@ -26,7 +26,7 @@
         <td><a href="{% url 'guia' g.pk %}">{{ g.adquirente }}</a><small>de {{ g.transmitente }}</small></td>
         <td>{{ g.get_servico_display|default:"não informado" }}</td>
         <td>{{ g.matricula }}</td>
-        <td><span class="etapa {{ g.etapa }}">{{ g.get_etapa_display }}</span>{% if g.etapa in minha_vez %}<small class="vez">Sua vez</small>{% endif %}</td>
+        <td><span class="etapa {{ g.etapa }}">{{ g.get_etapa_display }}</span>{% if g.correcao %}<small class="vez">Correção pedida</small>{% endif %}{% if g.etapa in minha_vez %}<small class="vez">Sua vez</small>{% endif %}</td>
         <td>{% with d=g.dias_na_etapa %}{% if d == 0 %}hoje{% else %}{{ d }} dia{{ d|pluralize }}{% endif %}{% endwith %}</td>
       </tr>
     {% endfor %}

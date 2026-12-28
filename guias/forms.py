@@ -109,6 +109,17 @@ class CancelamentoForm(FormDaGuia):
     motivo = forms.CharField(max_length=500, widget=forms.Textarea(attrs={"rows": 2}))
 
 
+class CorrecaoForm(FormDaGuia):
+    motivo = forms.CharField(
+        label="O que precisa ser corrigido", max_length=500,
+        widget=forms.Textarea(attrs={"rows": 2}),
+    )
+
+    def __init__(self, *args, **kw):
+        # Divide a página com o cancelamento, que também tem um campo "motivo".
+        super().__init__(*args, auto_id="correcao_%s", **kw)
+
+
 class UsuarioForm(forms.ModelForm):
     orgao = forms.ChoiceField(label="Perfil")
     administra = forms.ChoiceField(label="Poderes", required=False)

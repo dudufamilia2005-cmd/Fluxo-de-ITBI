@@ -15,7 +15,8 @@ histórico da guia, com nome e hora.
 | Concluída | Cartório | Conferiu o comprovante. A guia não muda mais. |
 
 Cada etapa pede uma coisa só. O comprovante, por exemplo, só pode ser anexado em
-"Aguardando pagamento".
+"Aguardando pagamento". Se algo vier errado, o cartório devolve a guia à fase
+anterior, com o motivo, e a prefeitura refaz o envio.
 
 A guia é identificada pelo número do protocolo e tem um tipo de serviço:
 escritura, contrato ou apenas avaliação. A de avaliação não tem cobrança, então

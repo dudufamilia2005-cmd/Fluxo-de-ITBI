@@ -8,6 +8,8 @@
 </div>
 {% if caminho %}<ol class="caminho">{% for rotulo, estado in caminho %}<li class="{{ estado }}"{% if estado == 'atual' %} aria-current="step"{% endif %}>{{ rotulo }}</li>{% endfor %}</ol>{% endif %}
 
+{% if guia.correcao %}<div class="aviso correcao"><strong>O cartório pediu correção:</strong> {{ guia.correcao }}</div>{% endif %}
+
 <div class="colunas">
 <div>
   {% if pode_receber %}
@@ -52,7 +54,7 @@
     <ul class="documentos">
     {% for a in anexos %}
       <li{% if a.substituido %} class="substituido"{% endif %}>
-        <a href="{% url 'anexo' a.pk %}" target="_blank">{{ a.get_tipo_display }}</a>{% if a.substituido %} (substituído){% endif %}
+        <a href="{% url 'anexo' a.pk %}" target="_blank">{{ a.get_tipo_display }}</a>{% if a.substituido %} (sem efeito){% endif %}
         <small>{{ a.nome_original }} · {{ a.enviado_por.nome }}, {{ a.enviado_em|date:"d/m/Y H:i" }}</small></li>
     {% endfor %}
     </ul>
@@ -83,6 +85,13 @@
   <details class="cartao perigo"><summary>Excluir a guia</summary>
     <p>A prefeitura ainda não a recebeu. Ela some da lista deles e fica guardada, com o histórico, só para o cartório.</p>
     <form method="post" action="{% url 'excluir' guia.pk %}">{% csrf_token %}<button class="vermelho">Excluir guia</button></form>
+  </details>
+  {% endif %}
+  {% if correcao %}
+  <details class="cartao"{% if correcao.errors %} open{% endif %}><summary>Devolver para correção</summary>
+    <p>A guia volta para “{{ volta_para.label }}”. {% if volta_para == 'avaliada' %}O comprovante atual perde o efeito, e a prefeitura envia outro.{% else %}A guia assinada atual perde o efeito, e a prefeitura envia a avaliação de novo.{% endif %}</p>
+    <form method="post" action="{% url 'voltar' guia.pk %}">{% csrf_token %}
+      {% include "_campo.html" with campo=correcao.motivo %}<button>Devolver para correção</button></form>
   </details>
   {% endif %}
   {% if cancelamento %}

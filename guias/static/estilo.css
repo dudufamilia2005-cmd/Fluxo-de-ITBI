@@ -59,8 +59,9 @@ button:hover, .botao:hover { border-color: var(--destaque); }
 button.link { border: 0; background: none; padding: 0; color: var(--destaque); text-decoration: underline; font-weight: 400; }
 .acoes { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
 
+.aviso.correcao { margin-bottom: 16px; overflow-wrap: anywhere; }
 .aviso { padding: 10px 14px; border-radius: 8px; background: var(--destaque-sup); }
-.aviso.demo { background: var(--alerta-sup); color: var(--alerta); }
+.aviso.demo, .aviso.correcao { background: var(--alerta-sup); color: var(--alerta); }
 .aviso.success { background: var(--ok-sup); color: var(--ok); }
 .aviso.error { background: var(--erro-sup); color: var(--erro); }
 

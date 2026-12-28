@@ -14,7 +14,8 @@ from django.views.decorators.http import require_GET, require_POST
 
 from . import fluxo
 from .forms import (
-    CancelamentoForm, ComprovanteForm, DevolucaoForm, GuiaForm, UsuarioForm,
+    CancelamentoForm, ComprovanteForm, CorrecaoForm, DevolucaoForm, GuiaForm,
+    UsuarioForm,
 )
 from .models import (
     CAMINHO, EM_ANDAMENTO, NA_PREFEITURA, Anexo, Etapa, Guia, Usuario,
@@ -108,6 +109,9 @@ def _mostra(request, guia, status=200, **forms):
         contexto["comprovante"] = ComprovanteForm(guia=guia)
     if u.do_cartorio and guia.etapa in NA_PREFEITURA:
         contexto["cancelamento"] = CancelamentoForm(guia=guia)
+        contexto["volta_para"] = fluxo.etapa_anterior(guia)
+        if contexto["volta_para"]:
+            contexto["correcao"] = CorrecaoForm(guia=guia)
     return render(request, "guia.html", contexto | forms, status=status)
 
 
@@ -173,6 +177,12 @@ def concluir(guia, usuario, dados):
 def excluir(guia, usuario, dados):
     fluxo.exclui(guia, usuario)
     return "Guia excluída. A prefeitura não a vê mais."
+
+
+@acao("correcao", CorrecaoForm)
+def voltar(guia, usuario, dados):
+    fluxo.volta(guia, usuario, dados["motivo"])
+    return "Guia devolvida para correção. A prefeitura já vê o motivo."
 
 
 @acao("cancelamento", CancelamentoForm)

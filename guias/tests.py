@@ -175,6 +175,46 @@ class Fluxo(Base):
         self.assertEqual(tipos.filter(substituido=False).count(), 1)
 
 
+class Correcao(Base):
+    def test_volta_uma_fase_por_vez_e_a_prefeitura_refaz(self):
+        guia = self.guia(Etapa.PAGA)
+        self.posta(self.cartorio, "voltar", guia, motivo="Comprovante ilegível")
+        self.assertEqual(guia.etapa, Etapa.AVALIADA)
+        self.assertIsNone(guia.anexo(Anexo.Tipo.COMPROVANTE))
+        self.client.force_login(self.prefeitura)
+        pagina = self.client.get(reverse("guia", args=[guia.pk]))
+        self.assertContains(pagina, "Comprovante ilegível")
+        self.assertContains(self.client.get(reverse("lista")), "Correção pedida")
+
+        self.posta(self.cartorio, "voltar", guia, motivo="Valor trocado")
+        self.assertEqual((guia.etapa, guia.correcao), (Etapa.RECEBIDA, "Valor trocado"))
+        self.posta(self.prefeitura, "devolver", guia, avaliado="200,00", assinada=pdf("b"))
+        self.assertEqual((guia.etapa, guia.correcao), (Etapa.AVALIADA, ""))
+        self.assertEqual(guia.valor_avaliado, Decimal("200"))
+        self.posta(self.prefeitura, "comprovar", guia, comprovante=pdf("d"))
+        self.assertEqual(guia.etapa, Etapa.PAGA)
+        self.assertEqual(guia.anexos.count(), 5)  # nada se perdeu do histórico
+
+    def test_avaliacao_sem_cobranca_volta_para_analise(self):
+        guia = self.guia(Etapa.RECEBIDA, Servico.AVALIACAO)
+        fluxo.devolve(guia, self.prefeitura, avaliado=Decimal("1"), assinada=pdf("a"))
+        self.posta(self.cartorio, "voltar", guia, motivo="Falta assinatura")
+        self.assertEqual(guia.etapa, Etapa.RECEBIDA)
+
+    def test_exige_motivo_e_fase_com_o_que_corrigir(self):
+        guia = self.guia(Etapa.AVALIADA)
+        self.assertEqual(self.posta(self.cartorio, "voltar", guia).status_code, 422)
+        self.assertEqual(guia.etapa, Etapa.AVALIADA)
+        for etapa in (Etapa.ENVIADA, Etapa.RECEBIDA):
+            guia = self.guia(etapa)
+            self.posta(self.cartorio, "voltar", guia, motivo="x")
+            self.assertEqual((guia.etapa, guia.correcao), (etapa, ""))
+        guia = self.guia(Etapa.PAGA)
+        fluxo.conclui(guia, self.cartorio)
+        self.posta(self.cartorio, "voltar", guia, motivo="x")
+        self.assertEqual(guia.etapa, Etapa.CONCLUIDA)
+
+
 class Avaliacao(Base):
     """Guia sem cobrança: não pode ficar esperando um comprovante que não existe."""
 
@@ -227,6 +267,7 @@ class Permissoes(Base):
             (self.prefeitura, "excluir", Etapa.ENVIADA, {}),
             (self.prefeitura, "cancelar", Etapa.RECEBIDA, {"motivo": "x"}),
             (self.prefeitura, "concluir", Etapa.PAGA, {}),
+            (self.prefeitura, "voltar", Etapa.PAGA, {"motivo": "x"}),
         ]
         for usuario, nome, etapa, dados in casos:
             with self.subTest(nome):

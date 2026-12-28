@@ -41,6 +41,8 @@ exemplo.
 - O CPF não é campo: já está no PDF, e o sistema não precisa dele para funcionar.
 - Guia só para avaliação (`Guia.cobra` falso) não espera pagamento: fica pronta com
   valor avaliado e guia assinada, e recusa imposto e comprovante.
+- Correção (`fluxo.volta`): só o cartório, uma fase por vez, com motivo. O documento
+  devolvido fica como "sem efeito"; concluída não volta.
 - Isenção ou imunidade: a declaração entra no lugar do comprovante.
 - O tipo do anexo é conferido pelo conteúdo, e ele só sai pela view com login.
 

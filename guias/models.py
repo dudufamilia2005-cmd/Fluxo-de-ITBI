@@ -111,6 +111,8 @@ class Guia(models.Model):
     )
     etapa = models.CharField(max_length=10, choices=Etapa, default=Etapa.ENVIADA)
     etapa_desde = models.DateTimeField(default=timezone.now)
+    # O que o cartório pediu para refazer; o próximo avanço da guia o apaga.
+    correcao = models.TextField("correção pedida", blank=True)
     criada_em = models.DateTimeField(auto_now_add=True)
     criada_por = models.ForeignKey(Usuario, models.PROTECT, related_name="+")
 
@@ -151,7 +153,7 @@ class Anexo(models.Model):
     nome_original = models.CharField(max_length=255)
     mime = models.CharField(max_length=40)
     sha256 = models.CharField(max_length=64)
-    # Mandar de novo não apaga o anterior: ele continua no histórico.
+    # Sem efeito: foi trocado ou devolvido para correção. Continua no histórico.
     substituido = models.BooleanField(default=False)
     enviado_em = models.DateTimeField(auto_now_add=True)
     enviado_por = models.ForeignKey(Usuario, models.PROTECT, related_name="+")

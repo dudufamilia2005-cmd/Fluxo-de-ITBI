@@ -7,6 +7,9 @@
 Cada etapa espera uma coisa só, e recebê-la leva à seguinte: em "recebida", a
 avaliação com a guia assinada; em "avaliada", o comprovante.
 
+O cartório pode devolver a guia à etapa anterior, com motivo, para a prefeitura
+refazer o envio; o documento devolvido perde o efeito, mas fica no histórico.
+
 A guia só para avaliação não tem cobrança: pula "avaliada" (que é a espera do
 pagamento) e fica pronta com o valor avaliado e a guia assinada.
 
@@ -47,7 +50,8 @@ def _exige_cobranca(guia):
         raise FluxoInvalido("Guia apenas para avaliação não tem imposto nem comprovante.")
 
 
-def _vai_para(guia, etapa):
+def _vai_para(guia, etapa, correcao=""):
+    guia.correcao = correcao
     if guia.etapa != etapa:
         guia.etapa = etapa
         guia.etapa_desde = timezone.now()
@@ -122,6 +126,28 @@ def comprova(guia, usuario, comprovante):
     _exige_cobranca(guia)
     _anexa(guia, usuario, Anexo.Tipo.COMPROVANTE, comprovante)
     _vai_para(guia, Etapa.PAGA)
+
+
+def etapa_anterior(guia):
+    """Para onde a guia volta numa correção; None quando não há o que corrigir."""
+    if guia.etapa == Etapa.PAGA and guia.cobra:
+        return Etapa.AVALIADA
+    if guia.etapa in (Etapa.AVALIADA, Etapa.PAGA):
+        return Etapa.RECEBIDA
+    return None
+
+
+@transaction.atomic
+def volta(guia, usuario, motivo):
+    _exige(usuario, Orgao.CARTORIO)
+    guia = _trava(guia, [Etapa.AVALIADA, Etapa.PAGA])
+    destino = etapa_anterior(guia)
+    refazer = (
+        Anexo.Tipo.COMPROVANTE if destino == Etapa.AVALIADA else Anexo.Tipo.ASSINADA
+    )
+    guia.anexos.filter(tipo=refazer, substituido=False).update(substituido=True)
+    _vai_para(guia, destino, correcao=motivo)
+    _registra(guia, usuario, f"Devolveu para “{destino.label}”", motivo)
 
 
 @transaction.atomic
