@@ -6,6 +6,7 @@ from decimal import Decimal
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.contrib.auth.hashers import check_password, make_password
 from django.core.management import CommandError, call_command
 from django.test import TestCase, override_settings
 from django.urls import reverse
@@ -373,6 +374,16 @@ class Lista(Base):
                 self.client.force_login(usuario)
                 r = self.client.get(reverse("guia", args=[guia.pk]))
                 self.assertContains(r, guia.get_etapa_display())
+
+    def test_hash_da_demonstracao_sobrevive_ao_login(self):
+        """Se o login refizesse o hash, a sessão cairia ao trocar de instância."""
+        trocas = []
+        with self.settings(PASSWORD_HASHERS=[
+            "django.contrib.auth.hashers.PBKDF2PasswordHasher"
+        ]):
+            fixo = make_password("x", salt="dadosficticiosdeteste1")
+            self.assertTrue(check_password("x", fixo, trocas.append))
+        self.assertEqual(trocas, [])
 
     def test_semente_recusa_banco_com_gente_e_producao(self):
         with self.assertRaises(CommandError):

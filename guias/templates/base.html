@@ -24,6 +24,7 @@
 </header>
 {% endif %}
 <main>
+  {% if demonstracao %}<p class="aviso demo">Demonstração, com dados fictícios. Não envie guias reais: o que for feito aqui se apaga.</p>{% endif %}
   {% for m in messages %}<p class="aviso {{ m.tags }}" role="status">{{ m }}</p>{% endfor %}
   {% block corpo %}{% endblock %}
 </main>

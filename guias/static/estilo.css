@@ -60,6 +60,7 @@ button.link { border: 0; background: none; padding: 0; color: var(--destaque); t
 .acoes { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
 
 .aviso { padding: 10px 14px; border-radius: 8px; background: var(--destaque-sup); }
+.aviso.demo { background: var(--alerta-sup); color: var(--alerta); }
 .aviso.success { background: var(--ok-sup); color: var(--ok); }
 .aviso.error { background: var(--erro-sup); color: var(--erro); }
 

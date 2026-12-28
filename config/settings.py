@@ -1,12 +1,14 @@
 """Configuração.
 
 Na máquina local: SQLite e anexos em dados/. No Vercel: Postgres e Storage do
-Supabase, com as variáveis que a integração entre os dois preenche sozinha.
+Supabase, com as variáveis que a integração entre os dois preenche sozinha. No
+Vercel sem banco conectado: demonstração, com dados fictícios que se apagam.
 """
 import hashlib
 import hmac
 import os
 import sys
+import tempfile
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
@@ -15,12 +17,15 @@ from django.core.management.utils import get_random_secret_key
 from django.utils.csp import CSP
 
 BASE_DIR = Path(__file__).resolve().parent.parent
-DADOS = BASE_DIR / "dados"
 
 # Qualquer sinal de nuvem basta: errar para o lado de "local" ligaria o DEBUG
 # num site aberto ao público.
-PRODUCAO = any(v in os.environ for v in ("VERCEL", "POSTGRES_URL", "ITBI_PRODUCAO"))
-DEBUG = not PRODUCAO
+NUVEM = any(v in os.environ for v in ("VERCEL", "POSTGRES_URL", "ITBI_PRODUCAO"))
+DEMO = "VERCEL" in os.environ and "POSTGRES_URL" not in os.environ
+PRODUCAO = NUVEM and not DEMO
+DEBUG = not NUVEM
+
+DADOS = Path(tempfile.gettempdir()) / "itbi" if DEMO else BASE_DIR / "dados"
 if not PRODUCAO:
     DADOS.mkdir(exist_ok=True)
 
@@ -56,9 +61,16 @@ if PRODUCAO:
     CHAVE_SUPABASE = os.environ.get("SUPABASE_SECRET_KEY") or os.environ.get(
         "SUPABASE_SERVICE_ROLE_KEY"
     ) or _exige("SUPABASE_SECRET_KEY")
-SECRET_KEY = _chave_nuvem() if PRODUCAO else _chave_local()
+    SECRET_KEY = _chave_nuvem()
+elif DEMO:
+    # Igual em todas as instâncias, para o login valer em qualquer uma. Pode ser
+    # pública: os usuários da demonstração e a senha deles também são.
+    SECRET_KEY = "demonstracao-com-dados-ficticios-sem-nada-a-proteger-aqui"
+    SESSION_ENGINE = "django.contrib.sessions.backends.signed_cookies"
+else:
+    SECRET_KEY = _chave_local()
 ALLOWED_HOSTS = ["127.0.0.1", "localhost"]
-if PRODUCAO:
+if NUVEM:
     # Domínio próprio, se houver, vai em ITBI_HOSTS, separado por vírgula.
     extras = os.environ.get("ITBI_HOSTS", "")
     ALLOWED_HOSTS = [".vercel.app", *(h.strip() for h in extras.split(",") if h.strip())]
@@ -97,6 +109,7 @@ TEMPLATES = [
                 "django.template.context_processors.request",
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
+                "guias.demonstracao.contexto",
             ]
         },
     }
@@ -151,7 +164,7 @@ if PRODUCAO:
         },
     }
 # O Vercel recusa requisição acima de 4,5 MB, somados todos os anexos do envio.
-ENVIO_MAXIMO_MB = 4 if PRODUCAO else 15
+ENVIO_MAXIMO_MB = 4 if NUVEM else 15
 
 # O Vercel roda o collectstatic sozinho e serve estes arquivos pela CDN dele.
 STATIC_URL = "/static/"
@@ -191,7 +204,7 @@ SECURE_CSP = {
 }
 X_FRAME_OPTIONS = "DENY"
 
-if PRODUCAO:
+if NUVEM:
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
     SECURE_SSL_REDIRECT = True
     SESSION_COOKIE_SECURE = True

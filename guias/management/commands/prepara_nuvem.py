@@ -15,6 +15,9 @@ class Command(BaseCommand):
     help = __doc__
 
     def handle(self, **opcoes):
+        if settings.DEMO:
+            self.stdout.write("Sem banco conectado: publicando a demonstração.")
+            return
         if not settings.PRODUCAO:
             raise CommandError("Este comando é da publicação; local, use migrate.")
         if os.environ.get("VERCEL_ENV", "production") != "production":

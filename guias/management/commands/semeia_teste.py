@@ -3,6 +3,7 @@ from datetime import timedelta
 from decimal import Decimal
 
 from django.conf import settings
+from django.contrib.auth.hashers import make_password
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
@@ -54,9 +55,13 @@ class Command(BaseCommand):
             raise CommandError("Só na máquina local, nunca em produção.")
         if Usuario.objects.exists():
             raise CommandError("Já há usuários no banco; nada foi alterado.")
+        # Sal fixo, de propósito: na demonstração cada instância semeia o seu banco, e
+        # o hash precisa sair igual para a sessão valer em todas. 22 caracteres é o
+        # mínimo para o Django não o trocar no primeiro login.
+        senha = make_password(SENHA, salt="dadosficticiosdeteste1")
         for login, nome, sobrenome, orgao, administra in USUARIOS:
-            Usuario.objects.create_user(
-                login, password=SENHA, first_name=nome, last_name=sobrenome,
+            Usuario.objects.create(
+                username=login, password=senha, first_name=nome, last_name=sobrenome,
                 orgao=orgao, administrador=administra, trocar_senha=False,
             )
         cartorio = Usuario.objects.get(username="cartorio")

@@ -34,7 +34,13 @@ Os usuários e a senha de teste estão em
 
 O sistema local atende apenas esta máquina e não tem backup: só dados fictícios.
 
-## Publicar no Vercel
+## Demonstração no Vercel
+
+Basta importar o repositório. Sem banco conectado, o site sobe com os usuários e as
+guias fictícios de `semeia_teste.py`. O que for feito ali se apaga de tempos em
+tempos, e a senha é pública: **nada de guia real**.
+
+## Uso real no Vercel
 
 O banco e os PDFs ficam no Supabase, porque o Vercel não tem disco. Uma vez só:
 
