@@ -14,7 +14,7 @@ from django.urls import reverse
 from . import fluxo
 from .armazenamento import SupabaseStorage
 from .management.commands.semeia_teste import pdf
-from .models import Anexo, Etapa, Guia, Orgao, Servico, Usuario
+from .models import Anexo, Etapa, Guia, Orgao, Poder, Servico, Usuario
 
 SENHA = "senha-de-teste-1"
 
@@ -40,8 +40,8 @@ class Base(TestCase):
                 login, password=SENHA, orgao=orgao, **{"trocar_senha": False, **kw}
             )
 
-        cls.cartorio = cria("cartorio", Orgao.CARTORIO, administrador=True)
-        cls.prefeitura = cria("prefeitura", Orgao.PREFEITURA, administrador=True)
+        cls.cartorio = cria("cartorio", Orgao.CARTORIO, administra=Poder.TODOS)
+        cls.prefeitura = cria("prefeitura", Orgao.PREFEITURA, administra=Poder.PREFEITURA)
         cls.comum = cria("comum", Orgao.CARTORIO)
 
     def guia(self, etapa=Etapa.ENVIADA, servico=Servico.ESCRITURA):
@@ -244,17 +244,49 @@ class Permissoes(Base):
             r = self.cadastra(self.cartorio, f"novo-{orgao}", orgao=orgao)
             self.assertContains(r, perfil)
             novo = Usuario.objects.get(username=f"novo-{orgao}")
-            self.assertEqual((novo.orgao, novo.administrador), (orgao, False))
+            self.assertEqual((novo.orgao, novo.administra), (orgao, ""))
         r = self.cadastra(self.cartorio, "sem-perfil")
         self.assertEqual(set(r.context["form"].errors), {"orgao"})
 
-    def test_prefeitura_nao_cria_nem_mexe_em_escrevente(self):
-        self.cadastra(self.prefeitura, "servidor", orgao="cartorio")
-        self.assertEqual(Usuario.objects.get(username="servidor").orgao, Orgao.PREFEITURA)
+    def test_prefeitura_cadastra_os_seus_e_so_os_seus(self):
+        self.cadastra(self.prefeitura, "servidor", orgao="prefeitura",
+                      administra="prefeitura")
+        novo = Usuario.objects.get(username="servidor")
+        self.assertEqual((novo.orgao, novo.administra), ("prefeitura", "prefeitura"))
+        r = self.cadastra(self.prefeitura, "intruso", orgao="cartorio")
+        self.assertEqual(set(r.context["form"].errors), {"orgao"})
         self.assertNotContains(self.client.get(reverse("usuarios")), "Escrevente")
         for nome in ("redefinir_senha", "alternar_acesso"):
             r = self.client.post(reverse(nome, args=[self.comum.pk]))
-            self.assertEqual(r.status_code, 404)
+            self.assertEqual(r.status_code, 403)
+
+    def test_ninguem_concede_mais_do_que_tem(self):
+        for poder in ("todos", "cartorio"):
+            r = self.cadastra(self.prefeitura, "x", orgao="prefeitura", administra=poder)
+            self.assertEqual(set(r.context["form"].errors), {"administra"})
+        for poder in ("todos", "cartorio", "prefeitura", ""):
+            self.cadastra(self.cartorio, f"p-{poder}", orgao="prefeitura", administra=poder)
+            self.assertEqual(Usuario.objects.get(username=f"p-{poder}").administra, poder)
+
+    def test_quem_pode_menos_nao_toma_a_senha_de_quem_pode_mais(self):
+        chefe = Usuario.objects.create(
+            username="chefe", orgao=Orgao.PREFEITURA, administra=Poder.TODOS
+        )
+        self.client.force_login(self.prefeitura)
+        self.assertContains(self.client.get(reverse("usuarios")), "chefe")
+        for nome in ("redefinir_senha", "alternar_acesso"):
+            r = self.client.post(reverse(nome, args=[chefe.pk]))
+            self.assertEqual(r.status_code, 403)
+        chefe.refresh_from_db()
+        self.assertTrue(chefe.is_active)
+
+    def test_o_poder_nao_depende_do_orgao(self):
+        self.comum.administra = Poder.PREFEITURA
+        self.comum.save()
+        self.cadastra(self.comum, "servidor", orgao="prefeitura")
+        self.assertEqual(Usuario.objects.get(username="servidor").orgao, "prefeitura")
+        r = self.cadastra(self.comum, "colega", orgao="cartorio")
+        self.assertEqual(set(r.context["form"].errors), {"orgao"})
 
     def test_cartorio_cuida_dos_dois_lados(self):
         self.client.force_login(self.cartorio)

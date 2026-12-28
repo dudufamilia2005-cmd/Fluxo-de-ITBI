@@ -8,7 +8,7 @@ from django.core.management import call_command
 from django.core.management.base import BaseCommand, CommandError
 from django.db import connection, transaction
 
-from guias.models import Orgao, Usuario
+from guias.models import Orgao, Poder, Usuario
 
 
 class Command(BaseCommand):
@@ -58,7 +58,7 @@ class Command(BaseCommand):
                 "Ainda não há usuários. Defina ITBI_ADMIN_USUARIO e ITBI_ADMIN_SENHA "
                 "no painel do Vercel e publique de novo."
             )
-        usuario = Usuario(username=login, orgao=Orgao.CARTORIO, administrador=True)
+        usuario = Usuario(username=login, orgao=Orgao.CARTORIO, administra=Poder.TODOS)
         try:
             validate_password(senha, usuario)
             usuario.set_password(senha)

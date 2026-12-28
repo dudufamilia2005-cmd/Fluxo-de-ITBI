@@ -15,7 +15,7 @@
   <nav>
     {% if not user.trocar_senha %}
     <a href="{% url 'lista' %}">Guias</a>
-    {% if user.administrador %}<a href="{% url 'usuarios' %}">Usuários</a>{% endif %}
+    {% if user.administra %}<a href="{% url 'usuarios' %}">Usuários</a>{% endif %}
     <a href="{% url 'trocar_senha' %}">Senha</a>
     {% endif %}
     <span class="quem">{{ user.nome }}</span>

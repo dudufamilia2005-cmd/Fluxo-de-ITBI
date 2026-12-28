@@ -4,7 +4,7 @@ from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
 from django.core.management.base import BaseCommand, CommandError
 
-from guias.models import Orgao, Usuario
+from guias.models import Orgao, Poder, Usuario
 
 
 class Command(BaseCommand):
@@ -14,7 +14,8 @@ class Command(BaseCommand):
         parser.add_argument("orgao", choices=Orgao.values)
 
     def handle(self, orgao, **opcoes):
-        usuario = Usuario(orgao=orgao, administrador=True)
+        poder = Poder.TODOS if orgao == Orgao.CARTORIO else Poder.PREFEITURA
+        usuario = Usuario(orgao=orgao, administra=poder)
         usuario.first_name = input("Nome: ").strip()
         usuario.last_name = input("Sobrenome: ").strip()
         usuario.username = input("Usuário: ").strip()

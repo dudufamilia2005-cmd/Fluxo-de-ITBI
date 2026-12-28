@@ -10,16 +10,16 @@ from django.db import transaction
 from django.utils import timezone
 
 from guias import fluxo
-from guias.models import Guia, Orgao, Servico, Usuario
+from guias.models import Guia, Orgao, Poder, Servico, Usuario
 
 # Senhas públicas, só para teste: o comando se recusa a rodar em produção.
 SENHA = "teste-itbi-local"
 USUARIOS = [
-    ("cartorio.admin", "Ana", "Teste", Orgao.CARTORIO, True),
-    ("cartorio", "Bruno", "Teste", Orgao.CARTORIO, False),
-    ("prefeitura.admin", "Célia", "Teste", Orgao.PREFEITURA, True),
-    ("prefeitura", "Davi", "Teste", Orgao.PREFEITURA, False),
-    ("Eduardo", "Eduardo", "", Orgao.CARTORIO, True),
+    ("cartorio.admin", "Ana", "Teste", Orgao.CARTORIO, Poder.TODOS),
+    ("cartorio", "Bruno", "Teste", Orgao.CARTORIO, Poder.NENHUM),
+    ("prefeitura.admin", "Célia", "Teste", Orgao.PREFEITURA, Poder.PREFEITURA),
+    ("prefeitura", "Davi", "Teste", Orgao.PREFEITURA, Poder.NENHUM),
+    ("Eduardo", "Eduardo", "", Orgao.CARTORIO, Poder.TODOS),
 ]
 # Quem não usa a senha comum. Curta porque é só para apresentar.
 OUTRAS_SENHAS = {"Eduardo": "4002"}
@@ -68,7 +68,7 @@ class Command(BaseCommand):
             senha = make_password(propria, salt=sal) if propria else comum
             Usuario.objects.create(
                 username=login, password=senha, first_name=nome, last_name=sobrenome,
-                orgao=orgao, administrador=administra, trocar_senha=False,
+                orgao=orgao, administra=administra, trocar_senha=False,
             )
         cartorio = Usuario.objects.get(username="cartorio")
         prefeitura = Usuario.objects.get(username="prefeitura")

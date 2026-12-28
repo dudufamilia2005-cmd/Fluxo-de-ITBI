@@ -193,18 +193,18 @@ def anexo(request, pk):
 def so_administrador(view):
     @wraps(view)
     def confere(request, *args, **kw):
-        if not request.user.administrador:
+        if not request.user.administra:
             raise PermissionDenied
         return view(request, *args, **kw)
 
     return confere
 
 
-def administraveis(usuario):
-    """O cartório cadastra e cuida dos dois lados; a prefeitura, só dos seus."""
-    if usuario.do_cartorio:
-        return Usuario.objects.all()
-    return Usuario.objects.filter(orgao=usuario.orgao)
+def _administravel(request, pk, **filtro):
+    alvo = get_object_or_404(Usuario, pk=pk, **filtro)
+    if not request.user.pode_administrar(alvo):
+        raise PermissionDenied
+    return alvo
 
 
 def _senha_provisoria(usuario):
@@ -222,21 +222,21 @@ def usuarios(request):
     form = UsuarioForm(request.POST or None, quem=request.user)
     if request.method == "POST" and form.is_valid():
         novo = form.save(commit=False)
-        novo.orgao = form.cleaned_data.get("orgao", request.user.orgao)
         return render(request, "senha_provisoria.html",
                       {"alvo": novo, "senha": _senha_provisoria(novo)})
+    ao_alcance = Usuario.objects.filter(orgao__in=request.user.alcance).order_by(
+        "-is_active", "orgao", "first_name", "last_name"
+    )
     return render(request, "usuarios.html", {
         "form": form,
-        "usuarios": administraveis(request.user).order_by(
-            "-is_active", "orgao", "first_name", "last_name"
-        ),
+        "usuarios": [(u, request.user.pode_administrar(u)) for u in ao_alcance],
     })
 
 
 @require_POST
 @so_administrador
 def redefinir_senha(request, pk):
-    alvo = get_object_or_404(administraveis(request.user), pk=pk, is_active=True)
+    alvo = _administravel(request, pk, is_active=True)
     return render(request, "senha_provisoria.html",
                   {"alvo": alvo, "senha": _senha_provisoria(alvo)})
 
@@ -244,7 +244,7 @@ def redefinir_senha(request, pk):
 @require_POST
 @so_administrador
 def alternar_acesso(request, pk):
-    alvo = get_object_or_404(administraveis(request.user), pk=pk)
+    alvo = _administravel(request, pk)
     if alvo == request.user:
         messages.error(request, "Você não pode desativar o próprio acesso.")
     else:

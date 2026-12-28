@@ -18,10 +18,24 @@ PERFIS = {
 }
 
 
+class Poder(models.TextChoices):
+    NENHUM = "", "Não administra usuários"
+    PREFEITURA = "prefeitura", "Pode administrar os servidores da Prefeitura"
+    CARTORIO = "cartorio", "Pode administrar os escreventes"
+    TODOS = "todos", "Pode administrar todos os usuários"
+
+    @property
+    def alcance(self):
+        """Os órgãos cujos usuários este poder administra."""
+        if self == Poder.TODOS:
+            return frozenset(Orgao)
+        return frozenset([Orgao(self.value)]) if self.value else frozenset()
+
+
 class Usuario(AbstractUser):
     orgao = models.CharField("órgão", max_length=10, choices=Orgao)
-    administrador = models.BooleanField(
-        "administra os usuários do seu órgão", default=False
+    administra = models.CharField(
+        "poderes", max_length=10, choices=Poder, default=Poder.NENHUM, blank=True
     )
     trocar_senha = models.BooleanField(default=True)
     falhas = models.PositiveSmallIntegerField(default=0)
@@ -30,6 +44,15 @@ class Usuario(AbstractUser):
     @property
     def nome(self):
         return self.get_full_name() or self.username
+
+    @property
+    def alcance(self):
+        return Poder(self.administra).alcance
+
+    def pode_administrar(self, alvo):
+        """Nem basta alcançar o órgão: quem pode mais fica fora do alcance de quem
+        pode menos, senão bastaria redefinir a senha dele para tomar o seu poder."""
+        return alvo.orgao in self.alcance and alvo.alcance <= self.alcance
 
     @property
     def perfil(self):

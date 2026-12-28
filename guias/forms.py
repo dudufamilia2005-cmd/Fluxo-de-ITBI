@@ -6,7 +6,7 @@ from django.contrib.auth.forms import AuthenticationForm
 from django.db.models import F
 from django.utils import timezone
 
-from .models import PERFIS, Guia, Servico, Usuario
+from .models import PERFIS, Guia, Poder, Servico, Usuario
 
 TENTATIVAS = 5
 BLOQUEIO = timedelta(minutes=15)
@@ -119,22 +119,26 @@ class CancelamentoForm(FormDaGuia):
 
 
 class UsuarioForm(forms.ModelForm):
-    orgao = forms.ChoiceField(
-        label="Perfil",
-        choices=[("", "Selecione"), *((o.value, nome) for o, nome in PERFIS.items())],
-    )
+    orgao = forms.ChoiceField(label="Perfil")
+    administra = forms.ChoiceField(label="Poderes", required=False)
     first_name = forms.CharField(label="Nome", max_length=150)
     last_name = forms.CharField(label="Sobrenome", max_length=150)
 
     class Meta:
         model = Usuario
-        fields = ["orgao", "first_name", "last_name", "username", "administrador"]
+        fields = ["orgao", "first_name", "last_name", "username", "administra"]
         help_texts = {"username": ""}
 
     def __init__(self, *args, quem, **kw):
         super().__init__(*args, **kw)
-        if not quem.do_cartorio:  # a prefeitura só cadastra servidores dela
-            del self.fields["orgao"]
+        # Só oferece, e só aceita, o que cabe no poder de quem está cadastrando.
+        perfis = [(o.value, nome) for o, nome in PERFIS.items() if o in quem.alcance]
+        if len(perfis) > 1:
+            perfis.insert(0, ("", "Selecione"))
+        self.fields["orgao"].choices = perfis
+        self.fields["administra"].choices = [
+            (p.value, p.label) for p in Poder if p.alcance <= quem.alcance
+        ]
 
 
 class EntrarForm(AuthenticationForm):

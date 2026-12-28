@@ -62,10 +62,13 @@ No Vercel, cada envio aceita até 4 MB somando os arquivos; local, 15 MB por arq
 
 ## Usuários
 
-Na tela **Usuários**, o administrador do cartório cadastra **Escrevente** ou
-**Servidor da Prefeitura** e cuida dos dois. O administrador da prefeitura, se
-houver, cadastra e vê só os servidores dela. A senha criada ali é provisória e
-aparece uma vez; a pessoa escolhe a definitiva no primeiro acesso.
+Na tela **Usuários** se escolhe o perfil, **Escrevente** ou **Servidor da
+Prefeitura**, e os poderes: não administra ninguém, administra os servidores da
+Prefeitura, administra os escreventes ou administra todos. Cada um só cadastra quem
+está ao seu alcance e só concede poderes que também tem.
+
+A senha criada ali é provisória e aparece uma vez; a pessoa escolhe a definitiva no
+primeiro acesso.
 
 Local, sem os dados fictícios, o primeiro administrador nasce por comando:
 

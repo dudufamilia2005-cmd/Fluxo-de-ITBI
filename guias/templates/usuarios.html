@@ -7,14 +7,14 @@
 <table>
   <thead><tr><th>Nome</th><th>Perfil</th><th>Último acesso</th><th></th></tr></thead>
   <tbody>
-  {% for u in usuarios %}
+  {% for u, pode in usuarios %}
   <tr>
-    <td>{{ u.nome }}<small>{{ u.username }}{% if u.administrador %} · administrador{% endif %}{% if not u.is_active %} · desativado{% endif %}</small></td>
+    <td>{{ u.nome }}<small>{{ u.username }}{% if not u.is_active %} · desativado{% endif %}</small>{% if u.administra %}<small>{{ u.get_administra_display }}</small>{% endif %}</td>
     <td>{{ u.perfil }}</td>
     <td>{{ u.last_login|date:"d/m/Y H:i"|default:"nunca" }}</td>
     <td><div class="acoes">
-      {% if u.is_active %}<form method="post" action="{% url 'redefinir_senha' u.pk %}">{% csrf_token %}<button>Nova senha</button></form>{% endif %}
-      {% if u != user %}<form method="post" action="{% url 'alternar_acesso' u.pk %}">{% csrf_token %}<button>{% if u.is_active %}Desativar{% else %}Reativar{% endif %}</button></form>{% endif %}
+      {% if pode and u.is_active %}<form method="post" action="{% url 'redefinir_senha' u.pk %}">{% csrf_token %}<button>Nova senha</button></form>{% endif %}
+      {% if pode and u != user %}<form method="post" action="{% url 'alternar_acesso' u.pk %}">{% csrf_token %}<button>{% if u.is_active %}Desativar{% else %}Reativar{% endif %}</button></form>{% endif %}
     </div></td>
   </tr>
   {% endfor %}
@@ -24,11 +24,11 @@
 <form method="post" class="cartao">
   {% csrf_token %}
   <h2>Novo usuário</h2>
-  {% if form.orgao %}{% include "_campo.html" with campo=form.orgao %}{% endif %}
+  {% include "_campo.html" with campo=form.orgao %}
   {% include "_campo.html" with campo=form.first_name %}
   {% include "_campo.html" with campo=form.last_name %}
   {% include "_campo.html" with campo=form.username %}
-  <label class="marcar">{{ form.administrador }} Pode administrar usuários</label>
+  {% include "_campo.html" with campo=form.administra %}
   <button class="principal">Criar usuário</button>
 </form>
 </div>
