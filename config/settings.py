@@ -3,6 +3,8 @@
 Na máquina local: SQLite e anexos em dados/. No Vercel: Postgres e Storage do
 Supabase, com as variáveis que a integração entre os dois preenche sozinha.
 """
+import hashlib
+import hmac
 import os
 import sys
 from pathlib import Path
@@ -26,7 +28,8 @@ if not PRODUCAO:
 def _exige(nome):
     if not os.environ.get(nome):
         raise ImproperlyConfigured(
-            f"Falta a variável {nome} no painel do Vercel. Veja o README."
+            f"Falta a variável {nome}. O Supabase está conectado ao projeto do Vercel? "
+            "Veja o README."
         )
     return os.environ[nome]
 
@@ -38,8 +41,22 @@ def _chave_local():
     return arquivo.read_text(encoding="utf-8").strip()
 
 
+def _chave_nuvem():
+    """Derivada do segredo do Supabase, para não exigir mais uma variável. Se ele for
+    trocado, o único efeito é todos precisarem entrar de novo."""
+    if os.environ.get("ITBI_SECRET_KEY"):
+        return os.environ["ITBI_SECRET_KEY"]
+    return hmac.new(
+        CHAVE_SUPABASE.encode(), b"fluxo-de-itbi/django-secret-key", hashlib.sha256
+    ).hexdigest()
+
+
 # Em produção, falta de variável derruba a subida, em vez de cair num padrão.
-SECRET_KEY = _exige("ITBI_SECRET_KEY") if PRODUCAO else _chave_local()
+if PRODUCAO:
+    CHAVE_SUPABASE = os.environ.get("SUPABASE_SECRET_KEY") or os.environ.get(
+        "SUPABASE_SERVICE_ROLE_KEY"
+    ) or _exige("SUPABASE_SECRET_KEY")
+SECRET_KEY = _chave_nuvem() if PRODUCAO else _chave_local()
 ALLOWED_HOSTS = ["127.0.0.1", "localhost"]
 if PRODUCAO:
     # Domínio próprio, se houver, vai em ITBI_HOSTS, separado por vírgula.
@@ -129,8 +146,7 @@ if PRODUCAO:
         "BACKEND": "guias.armazenamento.SupabaseStorage",
         "OPTIONS": {
             "url": _exige("SUPABASE_URL"),
-            "chave": os.environ.get("SUPABASE_SECRET_KEY")
-            or _exige("SUPABASE_SERVICE_ROLE_KEY"),
+            "chave": CHAVE_SUPABASE,
             "bucket": BUCKET,
         },
     }

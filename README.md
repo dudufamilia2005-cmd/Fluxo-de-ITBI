@@ -41,7 +41,6 @@ O banco e os PDFs ficam no Supabase, porque o Vercel não tem disco. Uma vez só
 1. No projeto do Vercel, em **Storage**, criar um banco **Supabase** na região de
    **São Paulo** e conectá-lo ao projeto. As variáveis dele entram sozinhas.
 2. Em **Settings > Environment Variables**, criar, para *Production*:
-   - `ITBI_SECRET_KEY`: um texto longo e aleatório. Não reaproveitar em outro lugar.
    - `ITBI_ADMIN_USUARIO`: o usuário do primeiro administrador do cartório.
    - `ITBI_ADMIN_SENHA`: a senha provisória dele, com 10 caracteres ou mais e que
      não seja só de números. Será trocada no primeiro acesso.
