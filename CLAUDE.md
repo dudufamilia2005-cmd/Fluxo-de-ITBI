@@ -50,7 +50,8 @@ exemplo.
 
 - **Demonstração** (`DEMO`): Vercel sem `POSTGRES_URL`. Cada instância semeia um
   SQLite na pasta temporária (`guias/demonstracao.py`); a sessão vai no cookie e o
-  hash tem sal fixo, para o login valer em todas. Conectar o Supabase a desliga.
+  hash tem sal fixo, para o login valer em todas. Só nela senha errada não bloqueia
+  o usuário (decisão do cartório, 28/12/2026). Conectar o Supabase a desliga.
 - O mesmo código roda local e no Vercel. Em `config/settings.py`, `NUVEM` liga as
   travas de HTTPS e desliga o DEBUG diante de qualquer variável de nuvem; `PRODUCAO`
   liga também Postgres e Storage.

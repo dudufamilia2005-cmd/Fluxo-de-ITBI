@@ -373,6 +373,14 @@ class Acesso(Base):
         self.assertContains(self.entra(SENHA), "Muitas tentativas")
         self.assertNotIn("_auth_user_id", self.client.session)
 
+    @override_settings(DEMO=True)
+    def test_demonstracao_nao_bloqueia_mas_exige_a_senha(self):
+        for _ in range(6):
+            self.assertEqual(self.entra("errada").status_code, 200)
+        self.assertNotIn("_auth_user_id", self.client.session)
+        self.entra(SENHA)
+        self.assertIn("_auth_user_id", self.client.session)
+
     def test_senha_provisoria_obriga_a_troca(self):
         self.client.force_login(self.cartorio)
         r = self.client.post(reverse("redefinir_senha", args=[self.comum.pk]))

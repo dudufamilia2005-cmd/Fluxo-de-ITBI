@@ -144,9 +144,15 @@ class UsuarioForm(forms.ModelForm):
 
 
 class EntrarForm(AuthenticationForm):
-    """Cinco erros seguidos bloqueiam o usuário por quinze minutos."""
+    """Cinco erros seguidos bloqueiam o usuário por quinze minutos.
+
+    Menos na demonstração: lá as senhas são públicas, e o bloqueio só serviria para
+    deixar alguém de fora no meio da apresentação.
+    """
 
     def clean(self):
+        if settings.DEMO:
+            return super().clean()
         alvo = Usuario.objects.filter(username=self.cleaned_data.get("username"))
         if alvo.filter(bloqueado_ate__gt=timezone.now()).exists():
             raise forms.ValidationError(
