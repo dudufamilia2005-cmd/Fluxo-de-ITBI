@@ -49,7 +49,7 @@ main { max-width: 1120px; margin: 0 auto; padding: 24px; }
 label { display: block; font-size: 13px; font-weight: 500; margin-bottom: 4px; }
 label span { color: var(--fraco); font-weight: 400; }
 .marcar { display: flex; align-items: center; gap: 8px; margin-bottom: 14px; }
-input:not([type=checkbox]):not([type=hidden]), textarea { width: 100%; font: inherit; color: var(--texto); background: var(--superficie-2); border: 1px solid var(--borda-forte); border-radius: 8px; padding: 8px 10px; }
+input:not([type=checkbox]):not([type=hidden]), select, textarea { width: 100%; font: inherit; color: var(--texto); background: var(--superficie-2); border: 1px solid var(--borda-forte); border-radius: 8px; padding: 8px 10px; }
 .erro { color: var(--erro); font-size: 13px; margin: 4px 0 0; }
 
 button, .botao { display: inline-block; font: inherit; font-weight: 500; padding: 8px 14px; border-radius: 8px; border: 1px solid var(--borda-forte); background: var(--superficie); color: var(--texto); cursor: pointer; text-decoration: none; white-space: nowrap; }

@@ -48,11 +48,23 @@ EM_ANDAMENTO = CAMINHO[:-1]
 NA_PREFEITURA = [Etapa.RECEBIDA, Etapa.AVALIADA, Etapa.PAGA]
 
 
+class Servico(models.TextChoices):
+    ESCRITURA = "escritura", "Escritura - Venda e Compra"
+    CONTRATO = "contrato", "Contrato - Venda e Compra"
+    AVALIACAO = "avaliacao", "Guia Apenas para Avaliação - Sem cobrança"
+
+
 class Guia(models.Model):
+    # Como as pessoas chamam a guia. Pode repetir: um protocolo pode ter mais de
+    # um imóvel, e uma guia cancelada pode ser reenviada.
+    protocolo = models.CharField("número do protocolo", max_length=30)
+    # Vazio só nas guias anteriores à existência do campo.
+    servico = models.CharField(
+        "tipo de serviço", max_length=10, choices=Servico, default=""
+    )
     adquirente = models.CharField(max_length=200)
     transmitente = models.CharField(max_length=200)
     matricula = models.CharField("matrícula", max_length=30)
-    protocolo = models.CharField("protocolo do cartório", max_length=30, blank=True)
     inscricao = models.CharField("inscrição municipal", max_length=40, blank=True)
     valor_declarado = models.DecimalField(
         max_digits=14, decimal_places=2, null=True, blank=True
@@ -71,12 +83,13 @@ class Guia(models.Model):
     class Meta:
         indexes = [models.Index(fields=["etapa", "etapa_desde"])]
 
-    @property
-    def numero(self):
-        return f"{self.pk:04d}"
-
     def __str__(self):
-        return f"Guia {self.numero}"
+        return f"Protocolo {self.protocolo}" if self.protocolo else "Sem protocolo"
+
+    @property
+    def cobra(self):
+        """Guia só para avaliação não gera imposto nem comprovante."""
+        return self.servico != Servico.AVALIACAO
 
     @property
     def dias_na_etapa(self):

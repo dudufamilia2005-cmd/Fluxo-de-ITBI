@@ -10,7 +10,7 @@ from django.urls import reverse
 
 from . import fluxo
 from .management.commands.semeia_teste import pdf
-from .models import Anexo, Etapa, Guia, Orgao, Usuario
+from .models import Anexo, Etapa, Guia, Orgao, Servico, Usuario
 
 SENHA = "senha-de-teste-1"
 
@@ -40,8 +40,9 @@ class Base(TestCase):
         cls.prefeitura = cria("prefeitura", Orgao.PREFEITURA, administrador=True)
         cls.comum = cria("comum", Orgao.CARTORIO)
 
-    def guia(self, etapa=Etapa.ENVIADA):
+    def guia(self, etapa=Etapa.ENVIADA, servico=Servico.ESCRITURA):
         guia = fluxo.envia(self.cartorio, {
+            "protocolo": "187.491", "servico": servico,
             "adquirente": "Fulana", "transmitente": "Beltrano", "matricula": "26.714",
         }, pdf("guia"))
         if etapa != Etapa.ENVIADA:
@@ -65,6 +66,7 @@ class Fluxo(Base):
     def test_caminho_completo_pela_tela(self):
         self.client.force_login(self.cartorio)
         r = self.client.post(reverse("nova"), {
+            "protocolo": "187.500", "servico": "contrato",
             "adquirente": "Fulana", "transmitente": "Beltrano", "matricula": "1",
             "valor_declarado": "R$ 250.000,00", "arquivo": pdf("guia"),
         })
@@ -142,6 +144,52 @@ class Fluxo(Base):
         tipos = guia.anexos.filter(tipo=Anexo.Tipo.COMPROVANTE)
         self.assertEqual(tipos.count(), 2)
         self.assertEqual(tipos.filter(substituido=False).count(), 1)
+
+
+class Avaliacao(Base):
+    """Guia sem cobrança: não pode ficar esperando um comprovante que não existe."""
+
+    def test_fica_pronta_sem_comprovante_e_conclui(self):
+        guia = self.guia(Etapa.RECEBIDA, Servico.AVALIACAO)
+        self.posta(self.prefeitura, "devolver", guia, avaliado="100,00")
+        self.assertEqual(guia.etapa, Etapa.RECEBIDA)
+        self.posta(self.prefeitura, "devolver", guia, assinada=pdf("a"))
+        self.assertEqual(guia.etapa, Etapa.PAGA)
+        self.client.force_login(self.cartorio)
+        r = self.client.get(reverse("guia", args=[guia.pk]))
+        self.assertContains(r, "não tem cobrança")
+        self.assertNotContains(r, "Aguardando pagamento")
+        self.assertNotContains(r, "Anexar comprovante")
+        self.posta(self.cartorio, "concluir", guia)
+        self.assertEqual(guia.etapa, Etapa.CONCLUIDA)
+
+    def test_recusa_imposto_e_comprovante(self):
+        guia = self.guia(Etapa.RECEBIDA, Servico.AVALIACAO)
+        r = self.posta(self.prefeitura, "devolver", guia, imposto="10", comprovante=pdf("c"))
+        self.assertEqual(r.status_code, 422)
+        self.posta(self.cartorio, "comprovar", guia, comprovante=pdf("c"))
+        with self.assertRaises(fluxo.FluxoInvalido):
+            fluxo.devolve(guia, self.prefeitura, imposto=Decimal("10"))
+        guia.refresh_from_db()
+        self.assertIsNone(guia.valor_imposto)
+        self.assertEqual(guia.anexos.count(), 1)
+
+
+class Envio(Base):
+    def test_protocolo_e_servico_sao_obrigatorios(self):
+        self.client.force_login(self.cartorio)
+        r = self.client.post(reverse("nova"), {
+            "adquirente": "a", "transmitente": "b", "matricula": "1", "arquivo": pdf("g"),
+        })
+        self.assertEqual(set(r.context["form"].errors), {"protocolo", "servico"})
+
+    def test_protocolo_identifica_a_guia(self):
+        guia = self.guia()
+        self.client.force_login(self.prefeitura)
+        self.assertContains(self.client.get(reverse("lista")), "187.491")
+        self.assertContains(
+            self.client.get(reverse("guia", args=[guia.pk])), "Protocolo 187.491"
+        )
 
 
 class Permissoes(Base):
@@ -242,6 +290,7 @@ class Arquivos(Base):
         self.assertEqual(r["X-Content-Type-Options"], "nosniff")
         self.assertEqual(b"".join(r.streaming_content), foto)
         r = self.client.post(reverse("nova"), {
+            "protocolo": "1", "servico": "contrato",
             "adquirente": "a", "transmitente": "b", "matricula": "1",
             "arquivo": SimpleUploadedFile("g.pdf", foto),
         })
@@ -254,7 +303,7 @@ class Lista(Base):
         fluxo.conclui(guia, self.cartorio)
         self.client.force_login(self.prefeitura)
         self.assertNotContains(self.client.get(reverse("lista")), "Fulana")
-        for termo in ("fulana", "26.714", guia.numero):
+        for termo in ("fulana", "26.714", "187.491"):
             with self.subTest(termo):
                 self.assertContains(self.client.get(reverse("lista"), {"q": termo}), "Beltrano")
 

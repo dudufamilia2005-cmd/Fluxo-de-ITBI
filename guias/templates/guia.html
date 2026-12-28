@@ -1,9 +1,10 @@
 {% extends "base.html" %}
-{% block titulo %}Guia {{ guia.numero }}{% endblock %}
+{% block titulo %}{{ guia }}{% endblock %}
 {% block corpo %}
 <div class="cabeca">
   <div><a href="{% url 'lista' %}">Guias</a>
-    <h1>Guia {{ guia.numero }} <span class="etapa {{ guia.etapa }}">{{ guia.get_etapa_display }}</span></h1></div>
+    <h1>{{ guia }} <span class="etapa {{ guia.etapa }}">{{ guia.get_etapa_display }}</span></h1>
+    {% if guia.servico %}<p class="fraco">{{ guia.get_servico_display }}</p>{% endif %}</div>
 </div>
 {% if caminho %}<ol class="caminho">{% for rotulo, estado in caminho %}<li class="{{ estado }}"{% if estado == 'atual' %} aria-current="step"{% endif %}>{{ rotulo }}</li>{% endfor %}</ol>{% endif %}
 
@@ -20,7 +21,7 @@
   {% if pode_concluir %}
   <section class="cartao acao">
     <h2>Concluir a guia</h2>
-    <p>Confira o <a href="{% url 'anexo' tem_comprovante.pk %}" target="_blank">comprovante</a> antes. Depois de concluída, a guia não muda mais.</p>
+    <p>{% if tem_comprovante %}Confira o <a href="{% url 'anexo' tem_comprovante.pk %}" target="_blank">comprovante</a> antes.{% else %}A avaliação chegou, e esta guia não tem cobrança.{% endif %} Depois de concluída, a guia não muda mais.</p>
     <form method="post" action="{% url 'concluir' guia.pk %}">{% csrf_token %}<button class="principal">Concluir guia</button></form>
   </section>
   {% endif %}
@@ -28,7 +29,7 @@
   {% if devolucao %}
   <section class="cartao acao">
     <h2>Devolver ao cartório</h2>
-    <p>Envie tudo junto ou conforme for ficando pronto. Em caso de isenção ou imunidade, anexe a declaração no lugar do comprovante.</p>
+    <p>Envie tudo junto ou conforme for ficando pronto. {% if guia.cobra %}Em caso de isenção ou imunidade, anexe a declaração no lugar do comprovante.{% else %}Esta guia é só para avaliação: não há imposto nem comprovante.{% endif %}</p>
     <form method="post" enctype="multipart/form-data" action="{% url 'devolver' guia.pk %}">
       {% csrf_token %}
       {% for e in devolucao.non_field_errors %}<p class="erro">{{ e }}</p>{% endfor %}
@@ -58,14 +59,15 @@
   <section class="cartao">
     <h2>Dados da guia</h2>
     <dl>
+      <dt>Protocolo</dt><dd>{{ guia.protocolo|default:"não informado" }}</dd>
+      <dt>Tipo de serviço</dt><dd>{{ guia.get_servico_display|default:"não informado" }}</dd>
       <dt>Adquirente</dt><dd>{{ guia.adquirente }}</dd>
       <dt>Transmitente</dt><dd>{{ guia.transmitente }}</dd>
       <dt>Matrícula</dt><dd>{{ guia.matricula }}</dd>
-      {% if guia.protocolo %}<dt>Protocolo do cartório</dt><dd>{{ guia.protocolo }}</dd>{% endif %}
       {% if guia.inscricao %}<dt>Inscrição municipal</dt><dd>{{ guia.inscricao }}</dd>{% endif %}
       <dt>Valor declarado</dt><dd>{% if guia.valor_declarado is not None %}R$ {{ guia.valor_declarado }}{% else %}não informado{% endif %}</dd>
       <dt>Valor avaliado</dt><dd>{% if guia.valor_avaliado is not None %}R$ {{ guia.valor_avaliado }}{% else %}aguardando a prefeitura{% endif %}</dd>
-      <dt>Valor do imposto</dt><dd>{% if guia.valor_imposto is not None %}R$ {{ guia.valor_imposto }}{% else %}não informado{% endif %}</dd>
+      {% if guia.cobra %}<dt>Valor do imposto</dt><dd>{% if guia.valor_imposto is not None %}R$ {{ guia.valor_imposto }}{% else %}não informado{% endif %}</dd>{% endif %}
     </dl>
   </section>
 

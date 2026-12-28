@@ -16,6 +16,10 @@ histórico da guia, com nome e hora.
 
 A prefeitura pode devolver tudo de uma vez ou aos poucos, em qualquer ordem.
 
+A guia é identificada pelo número do protocolo e tem um tipo de serviço:
+escritura, contrato ou apenas avaliação. A de avaliação não tem cobrança, então
+pula "Aguardando pagamento" e fica pronta sem comprovante.
+
 ## Experimentar na própria máquina
 
 Precisa do Python 3.14. Dois cliques em `Fluxo de ITBI.bat` abrem o sistema no

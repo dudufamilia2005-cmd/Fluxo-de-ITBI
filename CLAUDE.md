@@ -24,6 +24,9 @@ exemplo.
 - O cartório exclui até a prefeitura confirmar o recebimento; depois, só cancela,
   com motivo.
 - A hospedagem está em aberto.
+- A guia é chamada pelo número do protocolo, obrigatório; o `pk` só aparece no
+  endereço da página. O protocolo pode repetir (mais de um imóvel no mesmo título).
+- Três tipos de serviço (`Servico`). O "apenas para avaliação" é sem cobrança.
 
 ## Decisões de desenho
 
@@ -31,6 +34,8 @@ exemplo.
   para o cartório. Anexo substituído também permanece.
 - A etapa decorre do que a guia já tem (`_reavalia`), e não de um botão "avançar".
 - O CPF não é campo: já está no PDF, e o sistema não precisa dele para funcionar.
+- Guia só para avaliação (`Guia.cobra` falso) não espera pagamento: fica pronta com
+  valor avaliado e guia assinada, e recusa imposto e comprovante.
 - Isenção ou imunidade: a declaração entra no lugar do comprovante.
 - O tipo do anexo é conferido pelo conteúdo, e ele só sai pela view com login.
 

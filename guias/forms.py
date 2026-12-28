@@ -5,7 +5,7 @@ from django.contrib.auth.forms import AuthenticationForm
 from django.db.models import F
 from django.utils import timezone
 
-from .models import Guia, Usuario
+from .models import Guia, Servico, Usuario
 
 TAMANHO_MAXIMO = 15 * 1024 * 1024
 TENTATIVAS = 5
@@ -62,27 +62,42 @@ class ValorField(forms.DecimalField):
 
 
 class GuiaForm(forms.ModelForm):
+    # Sem opção pré-escolhida: o tipo decide se haverá cobrança.
+    servico = forms.ChoiceField(
+        label="Tipo de serviço", choices=[("", "Selecione"), *Servico.choices]
+    )
     valor_declarado = ValorField(label="Valor declarado", required=False)
     arquivo = ArquivoField(label="Guia de ITBI (PDF)")
 
     class Meta:
         model = Guia
         fields = [
-            "adquirente", "transmitente", "matricula",
-            "protocolo", "inscricao", "valor_declarado",
+            "protocolo", "servico", "adquirente", "transmitente",
+            "matricula", "inscricao", "valor_declarado",
         ]
 
     def dados(self):
         return {c: self.cleaned_data[c] for c in self.Meta.fields}
 
 
-class DevolucaoForm(forms.Form):
+class FormDaGuia(forms.Form):
+    def __init__(self, *args, guia, **kw):
+        super().__init__(*args, **kw)
+        self.guia = guia
+
+
+class DevolucaoForm(FormDaGuia):
     avaliado = ValorField(label="Valor avaliado", required=False)
     imposto = ValorField(label="Valor do imposto", required=False)
     assinada = ArquivoField(label="Guia assinada (PDF)", required=False)
     comprovante = ArquivoField(
         label="Comprovante do DUAM", required=False, imagens=True
     )
+
+    def __init__(self, *args, **kw):
+        super().__init__(*args, **kw)
+        if not self.guia.cobra:
+            del self.fields["imposto"], self.fields["comprovante"]
 
     def clean(self):
         dados = super().clean()
@@ -91,11 +106,11 @@ class DevolucaoForm(forms.Form):
         return dados
 
 
-class ComprovanteForm(forms.Form):
+class ComprovanteForm(FormDaGuia):
     comprovante = ArquivoField(label="Comprovante do DUAM", imagens=True)
 
 
-class CancelamentoForm(forms.Form):
+class CancelamentoForm(FormDaGuia):
     motivo = forms.CharField(max_length=500, widget=forms.Textarea(attrs={"rows": 2}))
 
 

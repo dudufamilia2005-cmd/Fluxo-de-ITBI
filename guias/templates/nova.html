@@ -4,13 +4,16 @@
 <form method="post" enctype="multipart/form-data" class="cartao medio">
   {% csrf_token %}
   <h1>Enviar guia à prefeitura</h1>
+  <div class="dupla">
+    {% include "_campo.html" with campo=form.protocolo %}
+    {% include "_campo.html" with campo=form.servico %}
+  </div>
   {% include "_campo.html" with campo=form.arquivo %}
   {% include "_campo.html" with campo=form.adquirente %}
   {% include "_campo.html" with campo=form.transmitente %}
   <div class="dupla">
     {% include "_campo.html" with campo=form.matricula %}
     {% include "_campo.html" with campo=form.valor_declarado opcional=True %}
-    {% include "_campo.html" with campo=form.protocolo opcional=True %}
     {% include "_campo.html" with campo=form.inscricao opcional=True %}
   </div>
   <div class="acoes"><button class="principal">Enviar guia</button><a href="{% url 'lista' %}">Voltar</a></div>

@@ -6,7 +6,7 @@
 </div>
 <form class="busca" role="search">
   {% if filtro %}<input type="hidden" name="etapa" value="{{ filtro }}">{% endif %}
-  <input type="search" name="q" value="{{ busca }}" aria-label="Buscar" placeholder="Nome, matrícula, protocolo ou número da guia">
+  <input type="search" name="q" value="{{ busca }}" aria-label="Buscar" placeholder="Protocolo, nome ou matrícula">
   <button>Buscar</button>
 </form>
 <div id="lista" data-atualiza>
@@ -18,12 +18,13 @@
   {% if pagina.object_list %}
   <div class="cartao rola">
   <table>
-    <thead><tr><th>Guia</th><th>Adquirente e transmitente</th><th>Matrícula</th><th>Etapa</th><th>Nesta etapa há</th></tr></thead>
+    <thead><tr><th>Protocolo</th><th>Adquirente e transmitente</th><th>Serviço</th><th>Matrícula</th><th>Etapa</th><th>Nesta etapa há</th></tr></thead>
     <tbody>
     {% for g in pagina %}
       <tr>
-        <td><a href="{% url 'guia' g.pk %}">{{ g.numero }}</a>{% if g.protocolo %}<small>Prot. {{ g.protocolo }}</small>{% endif %}</td>
+        <td><a href="{% url 'guia' g.pk %}">{{ g.protocolo|default:"Sem protocolo" }}</a></td>
         <td><a href="{% url 'guia' g.pk %}">{{ g.adquirente }}</a><small>de {{ g.transmitente }}</small></td>
+        <td>{{ g.get_servico_display|default:"não informado" }}</td>
         <td>{{ g.matricula }}</td>
         <td><span class="etapa {{ g.etapa }}">{{ g.get_etapa_display }}</span>{% if g.etapa in minha_vez %}<small class="vez">Sua vez</small>{% endif %}</td>
         <td>{% with d=g.dias_na_etapa %}{% if d == 0 %}hoje{% else %}{{ d }} dia{{ d|pluralize }}{% endif %}{% endwith %}</td>

@@ -4,6 +4,9 @@
        |           \\________|________/
     excluida              cancelada
 
+A guia só para avaliação não tem cobrança: pula "avaliada" (que é a espera do
+pagamento) e fica pronta com o valor avaliado e a guia assinada.
+
 Cada função trava a guia, relê a etapa e só então muda. Sem isso, o cartório
 poderia excluir no mesmo instante em que a prefeitura confirma o recebimento.
 """
@@ -30,10 +33,15 @@ def _trava(guia, etapas):
     atual = Guia.objects.select_for_update().get(pk=guia.pk)
     if atual.etapa not in etapas:
         raise FluxoInvalido(
-            f"Não foi possível: a guia {atual.numero} está na etapa "
+            f"Não foi possível: a guia está na etapa "
             f"“{atual.get_etapa_display()}”."
         )
     return atual
+
+
+def _exige_cobranca(guia):
+    if not guia.cobra:
+        raise FluxoInvalido("Guia apenas para avaliação não tem imposto nem comprovante.")
 
 
 def _vai_para(guia, etapa):
@@ -76,7 +84,7 @@ def _reavalia(guia):
     tem = set(guia.anexos.filter(substituido=False).values_list("tipo", flat=True))
     if guia.valor_avaliado is None or Anexo.Tipo.ASSINADA not in tem:
         _vai_para(guia, Etapa.RECEBIDA)
-    elif Anexo.Tipo.COMPROVANTE not in tem:
+    elif guia.cobra and Anexo.Tipo.COMPROVANTE not in tem:
         _vai_para(guia, Etapa.AVALIADA)
     else:
         _vai_para(guia, Etapa.PAGA)
@@ -104,6 +112,8 @@ def devolve(guia, usuario, avaliado=None, imposto=None, assinada=None, comprovan
     """A prefeitura devolve tudo de uma vez ou aos poucos; vazio não apaga."""
     _exige(usuario, Orgao.PREFEITURA)
     guia = _trava(guia, NA_PREFEITURA)
+    if imposto is not None or comprovante:
+        _exige_cobranca(guia)
     for campo, valor, rotulo in (
         ("valor_avaliado", avaliado, "Informou o valor avaliado"),
         ("valor_imposto", imposto, "Informou o valor do imposto"),
@@ -125,6 +135,7 @@ def comprova(guia, usuario, comprovante):
     """O cliente às vezes traz o comprovante ao cartório, e não à prefeitura."""
     _exige(usuario, Orgao.CARTORIO)
     guia = _trava(guia, NA_PREFEITURA)
+    _exige_cobranca(guia)
     _anexa(guia, usuario, Anexo.Tipo.COMPROVANTE, comprovante)
     _reavalia(guia)
 
@@ -134,7 +145,10 @@ def conclui(guia, usuario):
     _exige(usuario, Orgao.CARTORIO)
     guia = _trava(guia, [Etapa.PAGA])
     _vai_para(guia, Etapa.CONCLUIDA)
-    _registra(guia, usuario, "Conferiu o comprovante e concluiu")
+    _registra(
+        guia, usuario,
+        "Conferiu o comprovante e concluiu" if guia.cobra else "Concluiu a avaliação",
+    )
 
 
 @transaction.atomic

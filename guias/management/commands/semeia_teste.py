@@ -9,7 +9,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from guias import fluxo
-from guias.models import Guia, Orgao, Usuario
+from guias.models import Guia, Orgao, Servico, Usuario
 
 # Senha pública, só para teste: o comando se recusa a rodar em produção.
 SENHA = "teste-itbi-local"
@@ -67,7 +67,8 @@ class Command(BaseCommand):
             guia = fluxo.envia(cartorio, {
                 "adquirente": f"{nome} (fictício)",
                 "transmitente": f"Vendedor {i + 1} (fictício)",
-                "matricula": f"99.90{i}", "protocolo": f"T-{i + 1}",
+                "matricula": f"99.90{i}", "protocolo": f"900.00{i + 1}",
+                "servico": Servico.CONTRATO if i % 2 else Servico.ESCRITURA,
                 "valor_declarado": Decimal("180000") + i * 25000,
             }, pdf(f"Guia de ITBI ficticia {i + 1}", "guia.pdf"))
             if i >= 1:

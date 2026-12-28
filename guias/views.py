@@ -51,8 +51,6 @@ def lista(request):
             Q(adquirente__icontains=busca) | Q(transmitente__icontains=busca)
             | Q(matricula__icontains=busca) | Q(protocolo__icontains=busca)
         )
-        if busca.isdecimal() and len(busca) < 10:
-            onde |= Q(pk=int(busca))
         guias = guias.filter(onde)
 
     # Na fila, a parada há mais tempo primeiro; no arquivo, a mais recente.
@@ -76,7 +74,7 @@ def nova(request):
     form = GuiaForm(request.POST or None, request.FILES or None)
     if request.method == "POST" and form.is_valid():
         guia = fluxo.envia(request.user, form.dados(), form.cleaned_data["arquivo"])
-        messages.success(request, f"Guia {guia.numero} enviada à prefeitura.")
+        messages.success(request, f"{guia}: guia enviada à prefeitura.")
         return redirect("guia", guia.pk)
     return render(request, "nova.html", {"form": form})
 
@@ -89,6 +87,7 @@ def _mostra(request, guia, status=200, **forms):
             (e.label, "feita" if i < CAMINHO.index(guia.etapa) else
              "atual" if e == guia.etapa else "")
             for i, e in enumerate(CAMINHO)
+            if guia.cobra or e != Etapa.AVALIADA
         ] if guia.etapa in CAMINHO else [],
         "anexos": guia.anexos.select_related("enviado_por").order_by("substituido", "pk"),
         "eventos": guia.eventos.select_related("usuario"),
@@ -99,11 +98,13 @@ def _mostra(request, guia, status=200, **forms):
     }
     if u.da_prefeitura and na_prefeitura:
         contexto["devolucao"] = DevolucaoForm(
-            initial={"avaliado": guia.valor_avaliado, "imposto": guia.valor_imposto}
+            guia=guia,
+            initial={"avaliado": guia.valor_avaliado, "imposto": guia.valor_imposto},
         )
     if u.do_cartorio and na_prefeitura:
-        contexto["comprovante"] = ComprovanteForm()
-        contexto["cancelamento"] = CancelamentoForm()
+        if guia.cobra:
+            contexto["comprovante"] = ComprovanteForm(guia=guia)
+        contexto["cancelamento"] = CancelamentoForm(guia=guia)
     return render(request, "guia.html", contexto | forms, status=status)
 
 
@@ -122,7 +123,7 @@ def acao(nome_form=None, classe=None):
             guia = get_object_or_404(visiveis(request.user), pk=pk)
             dados = {}
             if classe:
-                form = classe(request.POST, request.FILES)
+                form = classe(request.POST, request.FILES, guia=guia)
                 if not form.is_valid():
                     return _mostra(request, guia, status=422, **{nome_form: form})
                 dados = form.cleaned_data
