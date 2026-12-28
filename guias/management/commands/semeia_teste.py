@@ -12,14 +12,17 @@ from django.utils import timezone
 from guias import fluxo
 from guias.models import Guia, Orgao, Servico, Usuario
 
-# Senha pública, só para teste: o comando se recusa a rodar em produção.
+# Senhas públicas, só para teste: o comando se recusa a rodar em produção.
 SENHA = "teste-itbi-local"
 USUARIOS = [
     ("cartorio.admin", "Ana", "Teste", Orgao.CARTORIO, True),
     ("cartorio", "Bruno", "Teste", Orgao.CARTORIO, False),
     ("prefeitura.admin", "Célia", "Teste", Orgao.PREFEITURA, True),
     ("prefeitura", "Davi", "Teste", Orgao.PREFEITURA, False),
+    ("Eduardo", "Eduardo", "", Orgao.CARTORIO, True),
 ]
+# Quem não usa a senha comum. Curta porque é só para apresentar.
+OUTRAS_SENHAS = {"Eduardo": "4002"}
 
 
 def pdf(texto, nome="ficticio.pdf"):
@@ -58,8 +61,11 @@ class Command(BaseCommand):
         # Sal fixo, de propósito: na demonstração cada instância semeia o seu banco, e
         # o hash precisa sair igual para a sessão valer em todas. 22 caracteres é o
         # mínimo para o Django não o trocar no primeiro login.
-        senha = make_password(SENHA, salt="dadosficticiosdeteste1")
+        sal = "dadosficticiosdeteste1"
+        comum = make_password(SENHA, salt=sal)
         for login, nome, sobrenome, orgao, administra in USUARIOS:
+            propria = OUTRAS_SENHAS.get(login)
+            senha = make_password(propria, salt=sal) if propria else comum
             Usuario.objects.create(
                 username=login, password=senha, first_name=nome, last_name=sobrenome,
                 orgao=orgao, administrador=administra, trocar_senha=False,
@@ -87,4 +93,4 @@ class Command(BaseCommand):
             Guia.objects.filter(pk=guia.pk).update(
                 etapa_desde=timezone.now() - timedelta(days=i * 2)
             )
-        self.stdout.write("Criados 4 usuários e 4 guias. A senha está neste arquivo.")
+        self.stdout.write("Criados 5 usuários e 4 guias. As senhas estão neste arquivo.")
