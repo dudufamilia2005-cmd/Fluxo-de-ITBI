@@ -8,12 +8,14 @@
   {% if user.mestre %}<a class="botao" href="{% url 'edita_instituicao' instituicao.pk %}">{% if instituicao.cnpj %}Alterar dados{% else %}Completar dados{% endif %}</a>{% endif %}
 </div>
 <div class="colunas">
+<div>
+<input type="search" class="pesquisa" data-filtra="#usuarios > tr" aria-label="Pesquisar usuário" placeholder="Pesquisar por nome ou usuário" autocomplete="off">
 <div class="cartao rola">
 <table>
   <thead><tr><th>Nome</th><th>Último acesso</th><th></th></tr></thead>
-  <tbody>
+  <tbody id="usuarios">
   {% for u, pode in usuarios %}
-  <tr>
+  <tr data-busca="{{ u.nome }} {{ u.username }}">
     <td>{{ u.nome }}<small>{{ u.username }}{% if not u.is_active %} · desativado{% endif %}</small>{% if u.administra %}<small>{{ u.get_administra_display }}</small>{% endif %}</td>
     <td>{{ u.last_login|date:"d/m/Y H:i"|default:"nunca" }}</td>
     <td><div class="acoes">
@@ -26,6 +28,8 @@
   {% endfor %}
   </tbody>
 </table>
+<p class="nada" role="status" hidden>Nenhum usuário encontrado.</p>
+</div>
 </div>
 <form method="post" class="cartao">
   {% csrf_token %}

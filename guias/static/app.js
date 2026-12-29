@@ -93,3 +93,37 @@ document.addEventListener("focusout", (e) => {
   const ajusta = aoSair[e.target.dataset?.mascara];
   if (ajusta) e.target.value = ajusta(e.target.value);
 });
+
+// Pesquisa nas listas de Usuários, sem ir ao servidor: tudo já está na página. Não
+// liga para acento nem maiúscula, e acha o CNPJ com ou sem a pontuação.
+const simples = (t) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+const semPontos = (t) => t.replace(/[.\/-]/g, "");
+document.querySelectorAll("[data-filtra]").forEach((campo) => {
+  const itens = [...document.querySelectorAll(campo.dataset.filtra)]
+    .filter((i) => i.dataset.busca !== undefined);
+  const nada = campo.parentElement.querySelector(".nada");
+  const filtra = () => {
+    const termos = simples(campo.value).split(/\s+/).filter(Boolean);
+    let vistos = 0;
+    for (const item of itens) {
+      const texto = simples(item.dataset.busca);
+      const achou = termos.every(
+        (t) => texto.includes(t) || (/\d/.test(t) && semPontos(texto).includes(semPontos(t)))
+      );
+      item.hidden = !achou;
+      vistos += achou;
+    }
+    nada.hidden = vistos > 0 || !termos.length;
+  };
+  campo.addEventListener("input", filtra);
+  campo.addEventListener("keydown", (e) => {
+    if (e.key !== "Enter") return;
+    // Sobrou uma instituição só: Enter a abre.
+    const links = itens.filter((i) => !i.hidden).map((i) => i.querySelector("a[href]"));
+    if (links.length === 1) links[0]?.click();
+  });
+  campo.closest("details")?.addEventListener("toggle", (e) => {
+    if (e.target.open) campo.focus();
+  });
+  filtra(); // o navegador pode devolver o texto ao voltar para a página
+});

@@ -355,6 +355,17 @@ class Instituicoes(Base):
         self.assertRedirects(r, reverse("usuarios_da", args=[self.outra_casa.pk]))
         self.assertEqual(self.abre(self.comum, "usuarios").status_code, 403)
 
+    def test_as_duas_listas_tem_pesquisa(self):
+        self.casa.cnpj = "11.222.333/0001-81"
+        self.casa.save()
+        r = self.abre(self.cartorio, "usuarios")
+        self.assertContains(r, "Pesquisar instituição")
+        self.assertContains(r, f'data-busca="{self.casa.nome} 11.222.333/0001-81 "')
+        r = self.abre(self.vizinho, "usuarios")
+        r = self.client.get(r.url)
+        self.assertContains(r, "Pesquisar usuário")
+        self.assertContains(r, 'data-busca="vizinho vizinho"')
+
     def test_a_tela_so_mostra_os_da_instituicao(self):
         r = self.abre(self.cartorio, "usuarios_da", self.morrinhos.pk)
         self.assertEqual([u for u, _ in r.context["usuarios"]], [self.prefeitura])

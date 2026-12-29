@@ -67,6 +67,9 @@ button.link { border: 0; background: none; padding: 0; color: var(--destaque); t
 .seletor ul { list-style: none; margin: 0; padding: 6px; }
 .seletor li a { display: block; padding: 8px 10px; border-radius: 6px; color: var(--texto); text-decoration: none; }
 .seletor li a:hover { background: var(--destaque-sup); }
+.seletor input[type=search] { width: calc(100% - 20px); margin: 10px 10px 0; }
+.pesquisa { margin-bottom: 12px; }
+.nada { margin: 0; padding: 12px; color: var(--fraco); }
 .opcao { color: var(--texto); text-decoration: none; }
 .opcao:hover { border-color: var(--destaque); }
 .acoes { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }

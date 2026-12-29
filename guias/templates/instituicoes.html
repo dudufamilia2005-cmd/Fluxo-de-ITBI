@@ -7,11 +7,13 @@
   <div class="escolha">
     <details class="seletor">
       <summary aria-describedby="rotulo">Selecione a instituição</summary>
-      <ul>
+      <input type="search" data-filtra="#instituicoes > li" aria-label="Pesquisar instituição" placeholder="Pesquisar por nome, CNPJ ou CNS" autocomplete="off">
+      <ul id="instituicoes">
       {% for i in instituicoes %}
-        <li><a href="{% url 'usuarios_da' i.pk %}">{{ i.nome }}<small>{{ i.ativos }} usuário{{ i.ativos|pluralize }} com acesso</small></a></li>
+        <li data-busca="{{ i.nome }} {{ i.cnpj|default:'' }} {{ i.cns|default:'' }}"><a href="{% url 'usuarios_da' i.pk %}">{{ i.nome }}<small>{{ i.ativos }} usuário{{ i.ativos|pluralize }} com acesso</small></a></li>
       {% endfor %}
       </ul>
+      <p class="nada" role="status" hidden>Nenhuma instituição encontrada.</p>
     </details>
     <a class="botao" href="{% url 'nova_instituicao' %}">Cadastrar nova instituição</a>
   </div>
