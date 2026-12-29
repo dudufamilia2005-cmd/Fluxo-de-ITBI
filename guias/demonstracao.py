@@ -20,7 +20,7 @@ from uuid import uuid4
 from django.conf import settings
 from django.core.files.storage import FileSystemStorage
 from django.core.management import call_command
-from django.db import connection
+from django.db import connection, transaction
 from django.db.migrations.recorder import MigrationRecorder
 
 registro = logging.getLogger(__name__)
@@ -30,6 +30,23 @@ VALIDADE = {"ttl": 30 * 24 * 60 * 60}
 
 def contexto(request):
     return {"demonstracao": settings.DEMO}
+
+
+def tira_exemplos():
+    """A demonstração nascia com quatro guias de exemplo, e elas ainda podem estar no
+    estado guardado no cache. Quando ele se renovar, isto pode sair."""
+    from .models import Anexo, Evento, Guia
+
+    exemplos = Guia.objects.filter(
+        protocolo__in=["900.001", "900.002", "900.003", "900.004"],
+        adquirente__endswith="(fictício)", criada_por__username="cartorio",
+    )
+    pks = list(exemplos.values_list("pk", flat=True))
+    with transaction.atomic():
+        Anexo.objects.filter(guia__in=pks).delete()
+        Evento.objects.filter(guia__in=pks).delete()
+        Guia.objects.filter(pk__in=pks).delete()
+    return bool(pks)
 
 
 def _cache():
@@ -89,6 +106,8 @@ class EstadoCompartilhado:
                 connection.close()
                 self.arquivo.write_bytes(_desempacota(estado["banco"]))
                 self.versao = estado["versao"]
+                if tira_exemplos():
+                    self.publica()
             return
         if not Usuario.objects.exists():
             call_command("semeia_teste")

@@ -19,11 +19,35 @@ from django.urls import reverse
 
 from . import fluxo, formatos
 from .armazenamento import SupabaseStorage
-from .management.commands.semeia_teste import pdf
+from .demonstracao import tira_exemplos
 from .models import Anexo, Etapa, Guia, Instituicao, Poder, Servico, Usuario
 
 SENHA = "senha-de-teste-1"
 Tipo = Instituicao.Tipo
+
+
+def pdf(texto, nome="ficticio.pdf"):
+    """Um PDF mínimo e válido, sem depender de biblioteca."""
+    fluxo_pdf = f"BT /F1 18 Tf 60 760 Td ({texto}) Tj ET".encode("latin-1")
+    objetos = [
+        b"<</Type/Catalog/Pages 2 0 R>>",
+        b"<</Type/Pages/Kids[3 0 R]/Count 1>>",
+        b"<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]/Contents 4 0 R"
+        b"/Resources<</Font<</F1 5 0 R>>>>>>",
+        b"<</Length %d>>stream\n%s\nendstream" % (len(fluxo_pdf), fluxo_pdf),
+        b"<</Type/Font/Subtype/Type1/BaseFont/Helvetica/Encoding/WinAnsiEncoding>>",
+    ]
+    saida, posicoes = b"%PDF-1.4\n", []
+    for i, objeto in enumerate(objetos, 1):
+        posicoes.append(len(saida))
+        saida += b"%d 0 obj%s endobj\n" % (i, objeto)
+    inicio = len(saida)
+    saida += b"xref\n0 6\n0000000000 65535 f \n"
+    saida += b"".join(b"%010d 00000 n \n" % p for p in posicoes)
+    saida += b"trailer<</Size 6/Root 1 0 R>>\nstartxref\n%d\n%%%%EOF" % inicio
+    arquivo = SimpleUploadedFile(nome, saida, "application/pdf")
+    arquivo.mime = "application/pdf"
+    return arquivo
 
 
 class Base(TestCase):
@@ -647,6 +671,23 @@ class Lista(Base):
             call_command("semeia_teste")
 
 
+class Exemplos(Base):
+    def test_so_as_guias_de_exemplo_saem(self):
+        autor = Usuario.objects.create(username="cartorio-teste", instituicao=self.casa)
+        self.assertFalse(tira_exemplos())
+        minha = self.guia(Etapa.PAGA)
+        exemplo = self.guia(Etapa.PAGA)
+        parecida = self.guia()
+        # Mesmo protocolo, mas não é a da semente.
+        Guia.objects.filter(pk=parecida.pk).update(protocolo="900.002", criada_por=autor)
+        Guia.objects.filter(pk=exemplo.pk).update(
+            protocolo="900.004", adquirente="Compradora Quatro (fictício)"
+        )
+        self.assertTrue(tira_exemplos())
+        self.assertEqual(set(Guia.objects.all()), {minha, parecida})
+        self.assertEqual(minha.anexos.count(), 3)
+
+
 class Demonstracao(TestCase):
     """Duas cópias do site, em processos e discos separados, com o mesmo cache."""
 
@@ -654,7 +695,8 @@ class Demonstracao(TestCase):
 import os, re, sys
 from config.wsgi import application
 from django.test import Client
-from guias.management.commands.semeia_teste import OUTRAS_SENHAS, pdf
+from guias.management.commands.semeia_teste import OUTRAS_SENHAS
+from guias.tests import pdf
 k = {"secure": True, "HTTP_HOST": "x.vercel.app"}
 def entra(login, senha):
     c = Client()
@@ -675,7 +717,7 @@ if len(sys.argv) == 1:
 else:
     entra("teste", sys.argv[1])
     c = entra("Eduardo", OUTRAS_SENHAS["Eduardo"])
-    r = c.get("/guias/5/", **k)
+    r = c.get("/guias/1/", **k)
     print("GUIA", r.status_code)
     r = c.get(re.search("/anexos/[0-9]+/", r.content.decode())[0], **k)
     print("ANEXO", len(b"".join(r.streaming_content)) if r.streaming else r.status_code)
