@@ -6,7 +6,8 @@ from django.contrib.auth.forms import AuthenticationForm
 from django.db.models import F
 from django.utils import timezone
 
-from .models import PERFIS, Guia, Poder, Servico, Usuario
+from . import formatos
+from .models import Guia, Instituicao, Poder, Servico, Usuario
 
 TENTATIVAS = 5
 BLOQUEIO = timedelta(minutes=15)
@@ -55,7 +56,9 @@ class ValorField(forms.DecimalField):
     def __init__(self, **kw):
         super().__init__(
             max_digits=14, decimal_places=2, min_value=0, localize=True,
-            widget=forms.TextInput(attrs={"inputmode": "decimal", "placeholder": "0,00"}),
+            widget=forms.TextInput(attrs={
+                "inputmode": "decimal", "placeholder": "0,00", "data-mascara": "valor",
+            }),
             **kw,
         )
 
@@ -76,12 +79,39 @@ class GuiaForm(forms.ModelForm):
     class Meta:
         model = Guia
         fields = [
-            "protocolo", "servico", "adquirente", "transmitente",
+            "destino", "protocolo", "servico", "adquirente", "transmitente",
             "matricula", "inscricao", "valor_declarado",
         ]
+        widgets = {
+            "protocolo": forms.TextInput(attrs={"data-mascara": "milhar"}),
+            "matricula": forms.TextInput(attrs={"data-mascara": "milhar"}),
+            "inscricao": forms.TextInput(attrs={"data-mascara": "inscricao"}),
+        }
+
+    def __init__(self, *args, **kw):
+        super().__init__(*args, **kw)
+        destinos = Instituicao.objects.filter(tipo=Instituicao.Tipo.OUTRO)
+        self.fields["destino"].queryset = destinos
+        self.fields["destino"].empty_label = "Selecione"
+        # Enquanto só houver uma prefeitura, não há o que perguntar.
+        self.destino_unico = destinos.get() if destinos.count() == 1 else None
+        if self.destino_unico:
+            del self.fields["destino"]
+
+    def clean_protocolo(self):
+        return formatos.milhar(self.cleaned_data["protocolo"])
+
+    def clean_matricula(self):
+        return formatos.milhar(self.cleaned_data["matricula"])
+
+    def clean_inscricao(self):
+        # A pontuação que a pessoa digitou é a da prefeitura: "1.02.003" fica assim.
+        inscricao = self.cleaned_data["inscricao"]
+        return formatos.milhar(inscricao) if inscricao.isdecimal() else inscricao
 
     def dados(self):
-        return {c: self.cleaned_data[c] for c in self.Meta.fields}
+        dados = {c: self.cleaned_data[c] for c in self.Meta.fields if c in self.fields}
+        return {"destino": self.destino_unico} | dados
 
 
 class FormDaGuia(forms.Form):
@@ -120,27 +150,45 @@ class CorrecaoForm(FormDaGuia):
         super().__init__(*args, auto_id="correcao_%s", **kw)
 
 
+class InstituicaoForm(forms.ModelForm):
+    cnpj = forms.CharField(label="CNPJ", widget=forms.TextInput(
+        attrs={"data-mascara": "cnpj", "placeholder": "00.000.000/0000-00"}
+    ))
+    cns = forms.CharField(label="CNS", widget=forms.TextInput(
+        attrs={"data-mascara": "cns", "placeholder": "00.000-0", "inputmode": "numeric"}
+    ))
+
+    class Meta:
+        model = Instituicao
+        fields = ["cnpj", "cns", "nome"]
+
+    def __init__(self, *args, **kw):
+        super().__init__(*args, **kw)
+        if self.instance.cartorio:
+            self.fields["nome"].label = "Nome do cartório"
+        else:
+            del self.fields["cns"]
+
+    def clean_cnpj(self):
+        return formatos.cnpj(self.cleaned_data["cnpj"])
+
+    def clean_cns(self):
+        return formatos.cns(self.cleaned_data["cns"])
+
+
 class UsuarioForm(forms.ModelForm):
-    orgao = forms.ChoiceField(label="Perfil")
-    administra = forms.ChoiceField(label="Poderes", required=False)
+    """A instituição vem da tela em que se está, no `instance`, e não do formulário."""
+
+    administra = forms.ChoiceField(label="Poderes", required=False, choices=[
+        (p.value, p.label) for p in (Poder.NENHUM, Poder.PROPRIA)
+    ])
     first_name = forms.CharField(label="Nome", max_length=150)
     last_name = forms.CharField(label="Sobrenome", max_length=150)
 
     class Meta:
         model = Usuario
-        fields = ["orgao", "first_name", "last_name", "username", "administra"]
+        fields = ["first_name", "last_name", "username", "administra"]
         help_texts = {"username": ""}
-
-    def __init__(self, *args, quem, **kw):
-        super().__init__(*args, **kw)
-        # Só oferece, e só aceita, o que cabe no poder de quem está cadastrando.
-        perfis = [(o.value, nome) for o, nome in PERFIS.items() if o in quem.alcance]
-        if len(perfis) > 1:
-            perfis.insert(0, ("", "Selecione"))
-        self.fields["orgao"].choices = perfis
-        self.fields["administra"].choices = [
-            (p.value, p.label) for p in Poder if p.alcance <= quem.alcance
-        ]
 
 
 class EntrarForm(AuthenticationForm):

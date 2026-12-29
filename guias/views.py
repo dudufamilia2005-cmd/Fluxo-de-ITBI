@@ -5,7 +5,7 @@ from django.contrib.auth.views import PasswordChangeView
 from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
 from django.db.models import Count, Q
-from django.http import FileResponse
+from django.http import FileResponse, Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse_lazy
 from django.utils.crypto import get_random_string
@@ -13,20 +13,27 @@ from django.views.decorators.csp import csp_override
 from django.views.decorators.http import require_GET, require_POST
 
 from . import fluxo
+from .formatos import milhar
 from .forms import (
     CancelamentoForm, ComprovanteForm, CorrecaoForm, DevolucaoForm, GuiaForm,
-    UsuarioForm,
+    InstituicaoForm, UsuarioForm,
 )
 from .models import (
-    CAMINHO, EM_ANDAMENTO, NA_PREFEITURA, Anexo, Etapa, Guia, Usuario,
+    CAMINHO, EM_ANDAMENTO, NA_PREFEITURA, Anexo, Etapa, Guia, Instituicao,
+    Usuario,
 )
 
 
 def visiveis(usuario):
-    """O que cada órgão enxerga. Toda busca de guia ou anexo passa por aqui."""
+    """As guias da instituição da pessoa. Toda busca de guia ou anexo passa por aqui.
+
+    O usuário mestre não é exceção: ele administra usuários, e não vê as guias dos
+    outros cartórios."""
     if usuario.do_cartorio:
-        return Guia.objects.all()
-    return Guia.objects.exclude(etapa=Etapa.EXCLUIDA)
+        return Guia.objects.filter(cartorio=usuario.instituicao_id)
+    return Guia.objects.filter(destino=usuario.instituicao_id).exclude(
+        etapa=Etapa.EXCLUIDA
+    )
 
 
 # ------------------------------------------------------------------- guias
@@ -51,6 +58,9 @@ def lista(request):
         onde = (
             Q(adquirente__icontains=busca) | Q(transmitente__icontains=busca)
             | Q(matricula__icontains=busca) | Q(protocolo__icontains=busca)
+            # Quem procura 26714 quer a 26.714.
+            | Q(matricula__icontains=milhar(busca))
+            | Q(protocolo__icontains=milhar(busca))
         )
         guias = guias.filter(onde)
 
@@ -62,7 +72,9 @@ def lista(request):
         [Etapa.PAGA] if request.user.do_cartorio else [Etapa.ENVIADA, Etapa.RECEBIDA]
     )
     return render(request, "lista.html", {
-        "pagina": Paginator(guias.order_by(ordem, "pk"), 50).get_page(
+        "pagina": Paginator(
+            guias.select_related("cartorio").order_by(ordem, "pk"), 50
+        ).get_page(
             request.GET.get("pagina")
         ),
         "abas": abas, "filtro": filtro, "busca": busca, "minha_vez": minha_vez,
@@ -91,7 +103,7 @@ def _mostra(request, guia, status=200, **forms):
             if guia.cobra or e != Etapa.AVALIADA
         ] if guia.etapa in CAMINHO else [],
         "anexos": guia.anexos.select_related("enviado_por").order_by("substituido", "pk"),
-        "eventos": guia.eventos.select_related("usuario"),
+        "eventos": guia.eventos.select_related("usuario__instituicao"),
         "pode_receber": u.da_prefeitura and guia.etapa == Etapa.ENVIADA,
         "pode_excluir": u.do_cartorio and guia.etapa == Etapa.ENVIADA,
         "pode_concluir": u.do_cartorio and guia.etapa == Etapa.PAGA,
@@ -232,20 +244,73 @@ def _senha_provisoria(usuario):
     return senha
 
 
+def so_mestre(view):
+    @wraps(view)
+    def confere(request, *args, **kw):
+        if not request.user.mestre:
+            raise PermissionDenied
+        return view(request, *args, **kw)
+
+    return confere
+
+
+@require_GET
 @so_administrador
 def usuarios(request):
-    form = UsuarioForm(request.POST or None, quem=request.user)
+    """O mestre escolhe a instituição; os demais só têm a deles."""
+    if not request.user.mestre:
+        return redirect("usuarios_da", request.user.instituicao_id)
+    return render(request, "instituicoes.html", {
+        "instituicoes": Instituicao.objects.annotate(
+            ativos=Count("usuarios", filter=Q(usuarios__is_active=True))
+        ),
+    })
+
+
+@so_administrador
+def usuarios_da(request, pk):
+    instituicao = get_object_or_404(Instituicao, pk=pk)
+    if not request.user.administra_em(instituicao):
+        raise PermissionDenied
+    form = UsuarioForm(request.POST or None, instance=Usuario(instituicao=instituicao))
     if request.method == "POST" and form.is_valid():
         novo = form.save(commit=False)
         return render(request, "senha_provisoria.html",
                       {"alvo": novo, "senha": _senha_provisoria(novo)})
-    ao_alcance = Usuario.objects.filter(orgao__in=request.user.alcance).order_by(
-        "-is_active", "orgao", "first_name", "last_name"
+    lista = instituicao.usuarios.select_related("instituicao").order_by(
+        "-is_active", "first_name", "last_name"
     )
     return render(request, "usuarios.html", {
-        "form": form,
-        "usuarios": [(u, request.user.pode_administrar(u)) for u in ao_alcance],
+        "form": form, "instituicao": instituicao,
+        "usuarios": [(u, request.user.pode_administrar(u)) for u in lista],
     })
+
+
+@require_GET
+@so_mestre
+def nova_instituicao(request):
+    return render(request, "nova_instituicao.html")
+
+
+@so_mestre
+def cadastra_instituicao(request, tipo):
+    if tipo not in Instituicao.Tipo:
+        raise Http404
+    return _edita(request, Instituicao(tipo=tipo), "cadastrada")
+
+
+@so_mestre
+def edita_instituicao(request, pk):
+    return _edita(request, get_object_or_404(Instituicao, pk=pk), "atualizada")
+
+
+def _edita(request, instituicao, feito):
+    form = InstituicaoForm(request.POST or None, instance=instituicao)
+    if request.method == "POST" and form.is_valid():
+        form.save()
+        messages.success(request, f"Instituição {feito}.")
+        return redirect("usuarios_da", instituicao.pk)
+    return render(request, "instituicao.html", {"form": form, "instituicao": instituicao})
 
 
 @require_POST
@@ -267,7 +332,7 @@ def alternar_acesso(request, pk):
         alvo.save(update_fields=["is_active"])
         estado = "reativado" if alvo.is_active else "desativado"
         messages.success(request, f"Acesso de {alvo.nome} {estado}.")
-    return redirect("usuarios")
+    return redirect("usuarios_da", alvo.instituicao_id)
 
 
 class TrocarSenha(PasswordChangeView):

@@ -57,6 +57,18 @@ button:hover, .botao:hover { border-color: var(--destaque); }
 .principal { background: var(--destaque); border-color: var(--destaque); color: var(--sobre); }
 .vermelho { color: var(--erro); border-color: var(--erro); }
 button.link { border: 0; background: none; padding: 0; color: var(--destaque); text-decoration: underline; font-weight: 400; }
+.rotulo { font-size: 13px; font-weight: 500; margin-bottom: 4px; }
+.escolha { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 12px; }
+.seletor { flex: 1 1 340px; min-width: 0; border: 1px solid var(--borda-forte); border-radius: 8px; background: var(--superficie-2); }
+.escolha .seletor { margin: 0; }
+.seletor summary { display: flex; justify-content: space-between; gap: 12px; padding: 8px 12px; color: var(--texto); }
+.seletor summary::after { content: ""; flex: none; width: 8px; height: 8px; margin-top: 5px; border: solid var(--fraco); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.seletor[open] summary { margin: 0; border-bottom: 1px solid var(--borda-forte); }
+.seletor ul { list-style: none; margin: 0; padding: 6px; }
+.seletor li a { display: block; padding: 8px 10px; border-radius: 6px; color: var(--texto); text-decoration: none; }
+.seletor li a:hover { background: var(--destaque-sup); }
+.opcao { color: var(--texto); text-decoration: none; }
+.opcao:hover { border-color: var(--destaque); }
 .acoes { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
 
 .aviso.correcao { margin-bottom: 16px; overflow-wrap: anywhere; }

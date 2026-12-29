@@ -4,18 +4,14 @@ from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
 from django.core.management.base import BaseCommand, CommandError
 
-from guias.models import Orgao, Poder, Usuario
+from guias.models import Instituicao, Poder, Usuario
 
 
 class Command(BaseCommand):
-    help = "Cria o primeiro administrador de um órgão. Os demais nascem na tela."
+    help = "Cria um usuário mestre. Os demais nascem na tela, por ele."
 
-    def add_arguments(self, parser):
-        parser.add_argument("orgao", choices=Orgao.values)
-
-    def handle(self, orgao, **opcoes):
-        poder = Poder.TODOS if orgao == Orgao.CARTORIO else Poder.PREFEITURA
-        usuario = Usuario(orgao=orgao, administra=poder)
+    def handle(self, **opcoes):
+        usuario = Usuario(instituicao=Instituicao.original(), administra=Poder.MESTRE)
         usuario.first_name = input("Nome: ").strip()
         usuario.last_name = input("Sobrenome: ").strip()
         usuario.username = input("Usuário: ").strip()

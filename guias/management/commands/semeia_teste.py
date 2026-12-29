@@ -10,16 +10,18 @@ from django.db import transaction
 from django.utils import timezone
 
 from guias import fluxo
-from guias.models import Guia, Orgao, Poder, Servico, Usuario
+from guias.models import Guia, Instituicao, Poder, Servico, Usuario
+
+Tipo = Instituicao.Tipo
 
 # Senhas públicas, só para teste: o comando se recusa a rodar em produção.
 SENHA = "teste-itbi-local"
 USUARIOS = [
-    ("cartorio.admin", "Ana", "Teste", Orgao.CARTORIO, Poder.TODOS),
-    ("cartorio", "Bruno", "Teste", Orgao.CARTORIO, Poder.NENHUM),
-    ("prefeitura.admin", "Célia", "Teste", Orgao.PREFEITURA, Poder.PREFEITURA),
-    ("prefeitura", "Davi", "Teste", Orgao.PREFEITURA, Poder.NENHUM),
-    ("Eduardo", "Eduardo", "", Orgao.CARTORIO, Poder.TODOS),
+    ("cartorio.admin", "Ana", "Teste", Tipo.CARTORIO, Poder.PROPRIA),
+    ("cartorio", "Bruno", "Teste", Tipo.CARTORIO, Poder.NENHUM),
+    ("prefeitura.admin", "Célia", "Teste", Tipo.OUTRO, Poder.PROPRIA),
+    ("prefeitura", "Davi", "Teste", Tipo.OUTRO, Poder.NENHUM),
+    ("Eduardo", "Eduardo", "", Tipo.CARTORIO, Poder.MESTRE),
 ]
 # Quem não usa a senha comum. Curta porque é só para apresentar.
 OUTRAS_SENHAS = {"Eduardo": "4002"}
@@ -63,12 +65,14 @@ class Command(BaseCommand):
         # mínimo para o Django não o trocar no primeiro login.
         sal = "dadosficticiosdeteste1"
         comum = make_password(SENHA, salt=sal)
-        for login, nome, sobrenome, orgao, administra in USUARIOS:
+        # As duas instituições já vêm da migração.
+        casas = {i.tipo: i for i in Instituicao.objects.all()}
+        for login, nome, sobrenome, tipo, administra in USUARIOS:
             propria = OUTRAS_SENHAS.get(login)
             senha = make_password(propria, salt=sal) if propria else comum
             Usuario.objects.create(
                 username=login, password=senha, first_name=nome, last_name=sobrenome,
-                orgao=orgao, administra=administra, trocar_senha=False,
+                instituicao=casas[tipo], administra=administra, trocar_senha=False,
             )
         cartorio = Usuario.objects.get(username="cartorio")
         prefeitura = Usuario.objects.get(username="prefeitura")
@@ -76,6 +80,7 @@ class Command(BaseCommand):
         nomes = ["Comprador Um", "Compradora Dois", "Comprador Três", "Compradora Quatro"]
         for i, nome in enumerate(nomes):
             guia = fluxo.envia(cartorio, {
+                "destino": prefeitura.instituicao,
                 "adquirente": f"{nome} (fictício)",
                 "transmitente": f"Vendedor {i + 1} (fictício)",
                 "matricula": f"99.90{i}", "protocolo": f"900.00{i + 1}",

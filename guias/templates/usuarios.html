@@ -1,22 +1,28 @@
 {% extends "base.html" %}
 {% block titulo %}Usuários{% endblock %}
 {% block corpo %}
-<h1>Usuários</h1>
+<div class="cabeca">
+  <div>{% if user.mestre %}<a href="{% url 'usuarios' %}">Instituições</a>{% endif %}
+    <h1>Usuários</h1>
+    <p class="fraco">{{ instituicao.nome }}{% if instituicao.cnpj %}<br>CNPJ {{ instituicao.cnpj }}{% if instituicao.cns %} · CNS {{ instituicao.cns }}{% endif %}{% endif %}</p></div>
+  {% if user.mestre %}<a class="botao" href="{% url 'edita_instituicao' instituicao.pk %}">{% if instituicao.cnpj %}Alterar dados{% else %}Completar dados{% endif %}</a>{% endif %}
+</div>
 <div class="colunas">
 <div class="cartao rola">
 <table>
-  <thead><tr><th>Nome</th><th>Perfil</th><th>Último acesso</th><th></th></tr></thead>
+  <thead><tr><th>Nome</th><th>Último acesso</th><th></th></tr></thead>
   <tbody>
   {% for u, pode in usuarios %}
   <tr>
     <td>{{ u.nome }}<small>{{ u.username }}{% if not u.is_active %} · desativado{% endif %}</small>{% if u.administra %}<small>{{ u.get_administra_display }}</small>{% endif %}</td>
-    <td>{{ u.perfil }}</td>
     <td>{{ u.last_login|date:"d/m/Y H:i"|default:"nunca" }}</td>
     <td><div class="acoes">
       {% if pode and u.is_active %}<form method="post" action="{% url 'redefinir_senha' u.pk %}">{% csrf_token %}<button>Nova senha</button></form>{% endif %}
       {% if pode and u != user %}<form method="post" action="{% url 'alternar_acesso' u.pk %}">{% csrf_token %}<button>{% if u.is_active %}Desativar{% else %}Reativar{% endif %}</button></form>{% endif %}
     </div></td>
   </tr>
+  {% empty %}
+  <tr><td colspan="3" class="fraco">Ninguém cadastrado ainda. Crie o primeiro usuário ao lado.</td></tr>
   {% endfor %}
   </tbody>
 </table>
@@ -24,7 +30,6 @@
 <form method="post" class="cartao">
   {% csrf_token %}
   <h2>Novo usuário</h2>
-  {% include "_campo.html" with campo=form.orgao %}
   {% include "_campo.html" with campo=form.first_name %}
   {% include "_campo.html" with campo=form.last_name %}
   {% include "_campo.html" with campo=form.username %}

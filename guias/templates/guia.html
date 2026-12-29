@@ -69,6 +69,8 @@
   <section class="cartao">
     <h2>Dados da guia</h2>
     <dl>
+      <dt>Cartório</dt><dd>{{ guia.cartorio }}</dd>
+      <dt>Enviada para</dt><dd>{{ guia.destino }}</dd>
       <dt>Protocolo</dt><dd>{{ guia.protocolo|default:"não informado" }}</dd>
       <dt>Tipo de serviço</dt><dd>{{ guia.get_servico_display|default:"não informado" }}</dd>
       <dt>Adquirente</dt><dd>{{ guia.adquirente }}</dd>
@@ -108,7 +110,7 @@
   <ol>
   {% for e in eventos %}
     <li><strong>{{ e.acao }}</strong>{% if e.detalhe %}<span>{{ e.detalhe }}</span>{% endif %}
-      <small>{{ e.usuario.nome }} ({{ e.usuario.get_orgao_display }}), {{ e.quando|date:"d/m/Y H:i" }}</small></li>
+      <small>{{ e.usuario.nome }} ({{ e.usuario.instituicao }}), {{ e.quando|date:"d/m/Y H:i" }}</small></li>
   {% endfor %}
   </ol>
 </section>

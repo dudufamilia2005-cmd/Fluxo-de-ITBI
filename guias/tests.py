@@ -5,18 +5,20 @@ import threading
 from decimal import Decimal
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.contrib.auth.hashers import check_password, make_password
 from django.core.management import CommandError, call_command
 from django.test import TestCase, override_settings
 from django.urls import reverse
 
-from . import fluxo
+from . import fluxo, formatos
 from .armazenamento import SupabaseStorage
 from .management.commands.semeia_teste import pdf
-from .models import Anexo, Etapa, Guia, Orgao, Poder, Servico, Usuario
+from .models import Anexo, Etapa, Guia, Instituicao, Poder, Servico, Usuario
 
 SENHA = "senha-de-teste-1"
+Tipo = Instituicao.Tipo
 
 
 class Base(TestCase):
@@ -35,17 +37,24 @@ class Base(TestCase):
 
     @classmethod
     def setUpTestData(cls):
-        def cria(login, orgao, **kw):
+        def cria(login, instituicao, **kw):
             return Usuario.objects.create_user(
-                login, password=SENHA, orgao=orgao, **{"trocar_senha": False, **kw}
+                login, password=SENHA, instituicao=instituicao,
+                **{"trocar_senha": False, **kw}
             )
 
-        cls.cartorio = cria("cartorio", Orgao.CARTORIO, administra=Poder.TODOS)
-        cls.prefeitura = cria("prefeitura", Orgao.PREFEITURA, administra=Poder.PREFEITURA)
-        cls.comum = cria("comum", Orgao.CARTORIO)
+        # As duas primeiras vêm da migração; as outras são as que chegam depois.
+        cls.casa = Instituicao.objects.get(tipo=Tipo.CARTORIO)
+        cls.morrinhos = Instituicao.objects.get(tipo=Tipo.OUTRO)
+        cls.outra_casa = Instituicao.objects.create(tipo=Tipo.CARTORIO, nome="Outro Cartório")
+        cls.cartorio = cria("cartorio", cls.casa, administra=Poder.MESTRE)
+        cls.prefeitura = cria("prefeitura", cls.morrinhos, administra=Poder.PROPRIA)
+        cls.comum = cria("comum", cls.casa)
+        cls.vizinho = cria("vizinho", cls.outra_casa, administra=Poder.PROPRIA)
 
     def guia(self, etapa=Etapa.ENVIADA, servico=Servico.ESCRITURA):
         guia = fluxo.envia(self.cartorio, {
+            "destino": self.morrinhos,
             "protocolo": "187.491", "servico": servico,
             "adquirente": "Fulana", "transmitente": "Beltrano", "matricula": "26.714",
         }, pdf("guia"))
@@ -296,71 +305,202 @@ class Permissoes(Base):
         self.client.force_login(self.cartorio)
         self.assertContains(self.client.get(reverse("lista") + "?etapa=excluida"), "Fulana")
 
-    def cadastra(self, quem, login, **dados):
+
+class Instituicoes(Base):
+    def abre(self, quem, nome, *args):
         self.client.force_login(quem)
-        return self.client.post(reverse("usuarios"), {
+        return self.client.get(reverse(nome, args=args))
+
+    def cadastra(self, quem, login, onde, **dados):
+        self.client.force_login(quem)
+        return self.client.post(reverse("usuarios_da", args=[onde.pk]), {
             "first_name": "N", "last_name": "S", "username": login, **dados,
         })
 
-    def test_cartorio_cadastra_escrevente_ou_servidor(self):
-        for orgao, perfil in (("cartorio", "Escrevente"),
-                              ("prefeitura", "Servidor da Prefeitura")):
-            r = self.cadastra(self.cartorio, f"novo-{orgao}", orgao=orgao)
-            self.assertContains(r, perfil)
-            novo = Usuario.objects.get(username=f"novo-{orgao}")
-            self.assertEqual((novo.orgao, novo.administra), (orgao, ""))
-        r = self.cadastra(self.cartorio, "sem-perfil")
-        self.assertEqual(set(r.context["form"].errors), {"orgao"})
+    def test_mestre_escolhe_a_instituicao_e_os_demais_caem_na_sua(self):
+        r = self.abre(self.cartorio, "usuarios")
+        for i in (self.casa, self.morrinhos, self.outra_casa):
+            self.assertContains(r, i.nome)
+            self.assertContains(r, reverse("usuarios_da", args=[i.pk]))
+        r = self.abre(self.vizinho, "usuarios")
+        self.assertRedirects(r, reverse("usuarios_da", args=[self.outra_casa.pk]))
+        self.assertEqual(self.abre(self.comum, "usuarios").status_code, 403)
 
-    def test_prefeitura_cadastra_os_seus_e_so_os_seus(self):
-        self.cadastra(self.prefeitura, "servidor", orgao="prefeitura",
-                      administra="prefeitura")
-        novo = Usuario.objects.get(username="servidor")
-        self.assertEqual((novo.orgao, novo.administra), ("prefeitura", "prefeitura"))
-        r = self.cadastra(self.prefeitura, "intruso", orgao="cartorio")
-        self.assertEqual(set(r.context["form"].errors), {"orgao"})
-        self.assertNotContains(self.client.get(reverse("usuarios")), "Escrevente")
-        for nome in ("redefinir_senha", "alternar_acesso"):
-            r = self.client.post(reverse(nome, args=[self.comum.pk]))
-            self.assertEqual(r.status_code, 403)
+    def test_a_tela_so_mostra_os_da_instituicao(self):
+        r = self.abre(self.cartorio, "usuarios_da", self.morrinhos.pk)
+        self.assertEqual([u for u, _ in r.context["usuarios"]], [self.prefeitura])
 
-    def test_ninguem_concede_mais_do_que_tem(self):
-        for poder in ("todos", "cartorio"):
-            r = self.cadastra(self.prefeitura, "x", orgao="prefeitura", administra=poder)
+    def test_ninguem_abre_nem_cadastra_na_instituicao_alheia(self):
+        for quem in (self.prefeitura, self.vizinho, self.comum):
+            with self.subTest(quem.username):
+                r = self.abre(quem, "usuarios_da", self.casa.pk)
+                self.assertEqual(r.status_code, 403)
+                r = self.cadastra(quem, "intruso", self.casa)
+                self.assertEqual(r.status_code, 403)
+                for nome in ("redefinir_senha", "alternar_acesso"):
+                    r = self.client.post(reverse(nome, args=[self.cartorio.pk]))
+                    self.assertEqual(r.status_code, 403)
+        self.assertFalse(Usuario.objects.filter(username="intruso").exists())
+
+    def test_usuario_nasce_na_instituicao_da_tela(self):
+        for quem, onde in ((self.cartorio, self.outra_casa), (self.cartorio, self.morrinhos),
+                           (self.vizinho, self.outra_casa)):
+            login = f"novo-{quem.pk}-{onde.pk}"
+            # O campo a mais é de quem mexeu no formulário: não vale nada.
+            r = self.cadastra(quem, login, onde, administra="propria",
+                              instituicao=self.casa.pk)
+            self.assertContains(r, onde.nome)
+            novo = Usuario.objects.get(username=login)
+            self.assertEqual((novo.instituicao, novo.administra), (onde, Poder.PROPRIA))
+
+    def test_ninguem_vira_mestre_pela_tela(self):
+        for quem, onde in ((self.cartorio, self.casa), (self.vizinho, self.outra_casa)):
+            r = self.cadastra(quem, "x", onde, administra="mestre")
             self.assertEqual(set(r.context["form"].errors), {"administra"})
-        for poder in ("todos", "cartorio", "prefeitura", ""):
-            self.cadastra(self.cartorio, f"p-{poder}", orgao="prefeitura", administra=poder)
-            self.assertEqual(Usuario.objects.get(username=f"p-{poder}").administra, poder)
 
-    def test_quem_pode_menos_nao_toma_a_senha_de_quem_pode_mais(self):
-        chefe = Usuario.objects.create(
-            username="chefe", orgao=Orgao.PREFEITURA, administra=Poder.TODOS
-        )
-        self.client.force_login(self.prefeitura)
-        self.assertContains(self.client.get(reverse("usuarios")), "chefe")
-        for nome in ("redefinir_senha", "alternar_acesso"):
-            r = self.client.post(reverse(nome, args=[chefe.pk]))
-            self.assertEqual(r.status_code, 403)
-        chefe.refresh_from_db()
-        self.assertTrue(chefe.is_active)
-
-    def test_o_poder_nao_depende_do_orgao(self):
-        self.comum.administra = Poder.PREFEITURA
+    def test_colega_que_administra_nao_toma_a_senha_do_mestre(self):
+        self.comum.administra = Poder.PROPRIA
         self.comum.save()
-        self.cadastra(self.comum, "servidor", orgao="prefeitura")
-        self.assertEqual(Usuario.objects.get(username="servidor").orgao, "prefeitura")
-        r = self.cadastra(self.comum, "colega", orgao="cartorio")
-        self.assertEqual(set(r.context["form"].errors), {"orgao"})
+        r = self.abre(self.comum, "usuarios_da", self.casa.pk)
+        self.assertEqual(dict(r.context["usuarios"]),
+                         {self.cartorio: False, self.comum: True})
+        for nome in ("redefinir_senha", "alternar_acesso"):
+            r = self.client.post(reverse(nome, args=[self.cartorio.pk]))
+            self.assertEqual(r.status_code, 403)
 
-    def test_cartorio_cuida_dos_dois_lados(self):
+    def test_mestre_cuida_de_todas(self):
         self.client.force_login(self.cartorio)
-        self.client.post(reverse("alternar_acesso", args=[self.prefeitura.pk]))
-        self.prefeitura.refresh_from_db()
-        self.assertFalse(self.prefeitura.is_active)
+        for alvo in (self.prefeitura, self.vizinho):
+            r = self.client.post(reverse("alternar_acesso", args=[alvo.pk]))
+            self.assertRedirects(r, reverse("usuarios_da", args=[alvo.instituicao_id]))
+            alvo.refresh_from_db()
+            self.assertFalse(alvo.is_active)
 
-    def test_quem_nao_administra_nao_entra(self):
-        self.client.force_login(self.comum)
-        self.assertEqual(self.client.get(reverse("usuarios")).status_code, 403)
+    def test_cadastro_de_cartorio_e_de_outros(self):
+        self.client.force_login(self.cartorio)
+        novo = lambda tipo, **d: self.client.post(  # noqa: E731
+            reverse("cadastra_instituicao", args=[tipo]), d
+        )
+        r = novo("cartorio", cnpj="11222333000181", cns="123456", nome="Cartório Três")
+        tres = Instituicao.objects.get(nome="Cartório Três")
+        self.assertRedirects(r, reverse("usuarios_da", args=[tres.pk]))
+        self.assertEqual((tres.tipo, tres.cnpj, tres.cns),
+                         ("cartorio", "11.222.333/0001-81", "12.345-6"))
+        r = novo("cartorio", cnpj="11.222.333/0001-81", cns="123456", nome="Repetido")
+        self.assertEqual(set(r.context["form"].errors), {"cnpj", "cns"})
+        r = novo("cartorio", cnpj="1", nome="Incompleto")
+        self.assertEqual(set(r.context["form"].errors), {"cnpj", "cns"})
+        r = novo("outro", cnpj="11222333000262", nome="Outra Prefeitura")
+        outra = Instituicao.objects.get(nome="Outra Prefeitura")
+        self.assertEqual((outra.tipo, outra.cns), ("outro", None))
+        self.assertEqual(novo("xyz").status_code, 404)
+
+    def test_so_o_mestre_cadastra_ou_altera_instituicao(self):
+        for quem in (self.vizinho, self.prefeitura, self.comum):
+            for nome, args in (("nova_instituicao", []), ("cadastra_instituicao", ["outro"]),
+                               ("edita_instituicao", [quem.instituicao_id])):
+                with self.subTest(f"{quem.username} {nome}"):
+                    self.assertEqual(self.abre(quem, nome, *args).status_code, 403)
+                    r = self.client.post(reverse(nome, args=args), {
+                        "cnpj": "11222333000181", "nome": "x",
+                    })
+                    self.assertIn(r.status_code, (403, 405))
+        self.assertEqual(Instituicao.objects.count(), 3)
+
+    def test_mestre_completa_os_dados_das_que_vieram_prontas(self):
+        self.assertContains(self.abre(self.cartorio, "usuarios_da", self.casa.pk),
+                            "Completar dados")
+        self.client.post(reverse("edita_instituicao", args=[self.casa.pk]), {
+            "cnpj": "11222333000181", "cns": "12.345-6", "nome": self.casa.nome,
+        })
+        self.casa.refresh_from_db()
+        self.assertEqual(self.casa.cnpj, "11.222.333/0001-81")
+
+
+class EntreCartorios(Base):
+    """Um cartório não pode ver nem tocar na guia do outro."""
+
+    def test_guia_e_anexo_do_outro_nao_existem(self):
+        guia = self.guia(Etapa.PAGA)
+        self.client.force_login(self.vizinho)
+        self.assertNotContains(self.client.get(reverse("lista") + "?etapa=todas"), "Fulana")
+        self.assertNotContains(self.client.get(reverse("lista"), {"q": "Fulana"}), "Beltrano")
+        anexo = guia.anexos.first()
+        for url in (reverse("guia", args=[guia.pk]), reverse("anexo", args=[anexo.pk])):
+            self.assertEqual(self.client.get(url).status_code, 404)
+        for nome in ("concluir", "voltar", "cancelar", "comprovar"):
+            r = self.posta(self.vizinho, nome, guia, motivo="x", comprovante=pdf("c"))
+            self.assertEqual((r.status_code, guia.etapa), (404, Etapa.PAGA))
+
+    def test_o_fluxo_tambem_recusa_quem_e_de_fora(self):
+        outra = Instituicao.objects.create(tipo=Tipo.OUTRO, nome="Outra Prefeitura")
+        intruso = Usuario.objects.create(username="i", instituicao=outra)
+        guia = self.guia()
+        for acao in (lambda: fluxo.exclui(guia, self.vizinho),
+                     lambda: fluxo.recebe(guia, intruso),
+                     lambda: fluxo.comprova(guia, self.vizinho, pdf("c")),
+                     lambda: fluxo.comprova(guia, intruso, pdf("c"))):
+            with self.assertRaises(PermissionDenied):
+                acao()
+
+    def test_prefeitura_recebe_dos_dois_e_ve_de_qual(self):
+        self.guia()
+        fluxo.envia(self.vizinho, {
+            "destino": self.morrinhos, "protocolo": "1", "servico": "contrato",
+            "adquirente": "Sicrana", "transmitente": "x", "matricula": "1",
+        }, pdf("g"))
+        self.client.force_login(self.prefeitura)
+        r = self.client.get(reverse("lista"))
+        for texto in ("Fulana", "Sicrana", self.casa.nome, "Outro Cartório"):
+            self.assertContains(r, texto)
+
+    def test_destino_so_se_pergunta_quando_ha_mais_de_um(self):
+        dados = {"protocolo": "187500", "servico": "contrato", "adquirente": "a",
+                 "transmitente": "b", "matricula": "26714", "inscricao": "2222"}
+        self.client.force_login(self.vizinho)
+        self.assertNotContains(self.client.get(reverse("nova")), 'name="destino"')
+        self.client.post(reverse("nova"), dados | {"arquivo": pdf("g")})
+        guia = Guia.objects.get()
+        self.assertEqual((guia.cartorio, guia.destino), (self.outra_casa, self.morrinhos))
+        self.assertEqual((guia.protocolo, guia.matricula, guia.inscricao),
+                         ("187.500", "26.714", "2.222"))
+
+        outra = Instituicao.objects.create(tipo=Tipo.OUTRO, nome="Outra Prefeitura")
+        r = self.client.post(reverse("nova"), dados | {"arquivo": pdf("g")})
+        self.assertEqual(set(r.context["form"].errors), {"destino"})
+        r = self.client.post(reverse("nova"),
+                             dados | {"arquivo": pdf("g"), "destino": self.casa.pk})
+        self.assertEqual(set(r.context["form"].errors), {"destino"})
+        self.client.post(reverse("nova"),
+                         dados | {"arquivo": pdf("g"), "destino": outra.pk})
+        self.assertEqual(Guia.objects.latest("pk").destino, outra)
+        self.client.force_login(self.prefeitura)
+        self.assertEqual(
+            self.client.get(reverse("guia", args=[Guia.objects.latest("pk").pk])).status_code,
+            404,
+        )
+
+
+class Formatos(TestCase):
+    def test_formata(self):
+        for funcao, entrada, saida in (
+            (formatos.cnpj, "11222333000181", "11.222.333/0001-81"),
+            (formatos.cnpj, " 11.222.333/0001-81 ", "11.222.333/0001-81"),
+            (formatos.cnpj, "12abc34501de35", "12.ABC.345/01DE-35"),
+            (formatos.cns, "123456", "12.345-6"),
+            (formatos.milhar, "1010", "1.010"), (formatos.milhar, "26714", "26.714"),
+            (formatos.milhar, "1.8.7491", "187.491"), (formatos.milhar, "999", "999"),
+            (formatos.milhar, "T-6", "T-6"), (formatos.milhar, "012345", "012345"),
+            (formatos.milhar, "26.714 e 26.715", "26.714 e 26.715"),
+        ):
+            with self.subTest(entrada):
+                self.assertEqual(funcao(entrada), saida)
+
+    def test_recusa_incompleto(self):
+        for funcao, entrada in ((formatos.cnpj, "1122233300018"), (formatos.cns, "12345"),
+                                (formatos.cnpj, "112223330001AB"), (formatos.cns, "1234567")):
+            with self.subTest(entrada), self.assertRaises(ValidationError):
+                funcao(entrada)
 
 
 class Acesso(Base):
@@ -473,7 +613,7 @@ class Lista(Base):
         fluxo.conclui(guia, self.cartorio)
         self.client.force_login(self.prefeitura)
         self.assertNotContains(self.client.get(reverse("lista")), "Fulana")
-        for termo in ("fulana", "26.714", "187.491"):
+        for termo in ("fulana", "26.714", "26714", "187.491", "187491"):
             with self.subTest(termo):
                 self.assertContains(self.client.get(reverse("lista"), {"q": termo}), "Beltrano")
 

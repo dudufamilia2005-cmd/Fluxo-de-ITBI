@@ -6,34 +6,52 @@ from django.db import models
 from django.utils import timezone
 
 
-class Orgao(models.TextChoices):
-    CARTORIO = "cartorio", "Cartório"
-    PREFEITURA = "prefeitura", "Prefeitura"
+class Instituicao(models.Model):
+    class Tipo(models.TextChoices):
+        CARTORIO = "cartorio", "Cartórios"
+        OUTRO = "outro", "Outros"
 
+    # É o tipo que diz o lado no fluxo: cartório envia e conclui; os outros (a
+    # prefeitura) recebem e avaliam.
+    tipo = models.CharField(max_length=10, choices=Tipo)
+    nome = models.CharField(max_length=200)
+    # Nulos só nas duas instituições que nascem com o sistema, até serem preenchidos.
+    cnpj = models.CharField(
+        "CNPJ", max_length=18, unique=True, null=True,
+        error_messages={"unique": "Já há uma instituição com este CNPJ."},
+    )
+    cns = models.CharField(
+        "CNS", max_length=8, unique=True, null=True,
+        error_messages={"unique": "Já há um cartório com este CNS."},
+    )
 
-# Como cada pessoa é chamada no cadastro, conforme o órgão em que trabalha.
-PERFIS = {
-    Orgao.CARTORIO: "Escrevente",
-    Orgao.PREFEITURA: "Servidor da Prefeitura",
-}
+    class Meta:
+        ordering = ["tipo", "nome"]
+
+    def __str__(self):
+        return self.nome
+
+    @property
+    def cartorio(self):
+        return self.tipo == self.Tipo.CARTORIO
+
+    @classmethod
+    def original(cls):
+        """O cartório que nasceu com o sistema, e onde fica o usuário mestre."""
+        return cls.objects.filter(tipo=cls.Tipo.CARTORIO).earliest("pk")
 
 
 class Poder(models.TextChoices):
     NENHUM = "", "Não administra usuários"
-    PREFEITURA = "prefeitura", "Pode administrar os servidores da Prefeitura"
-    CARTORIO = "cartorio", "Pode administrar os escreventes"
-    TODOS = "todos", "Pode administrar todos os usuários"
-
-    @property
-    def alcance(self):
-        """Os órgãos cujos usuários este poder administra."""
-        if self == Poder.TODOS:
-            return frozenset(Orgao)
-        return frozenset([Orgao(self.value)]) if self.value else frozenset()
+    PROPRIA = "propria", "Pode administrar os usuários desta instituição"
+    # Não se concede na tela: nasce por comando, na publicação ou na semente.
+    MESTRE = "mestre", "Usuário mestre"
 
 
 class Usuario(AbstractUser):
-    orgao = models.CharField("órgão", max_length=10, choices=Orgao)
+    instituicao = models.ForeignKey(
+        Instituicao, models.PROTECT, verbose_name="instituição", related_name="usuarios"
+    )
     administra = models.CharField(
         "poderes", max_length=10, choices=Poder, default=Poder.NENHUM, blank=True
     )
@@ -46,25 +64,26 @@ class Usuario(AbstractUser):
         return self.get_full_name() or self.username
 
     @property
-    def alcance(self):
-        return Poder(self.administra).alcance
+    def mestre(self):
+        return self.administra == Poder.MESTRE
+
+    def administra_em(self, instituicao):
+        return self.mestre or (
+            self.administra == Poder.PROPRIA and self.instituicao_id == instituicao.pk
+        )
 
     def pode_administrar(self, alvo):
-        """Nem basta alcançar o órgão: quem pode mais fica fora do alcance de quem
-        pode menos, senão bastaria redefinir a senha dele para tomar o seu poder."""
-        return alvo.orgao in self.alcance and alvo.alcance <= self.alcance
-
-    @property
-    def perfil(self):
-        return PERFIS[self.orgao]
+        """O mestre fica fora do alcance dos demais, mesmo sendo colega de instituição:
+        senão bastaria redefinir a senha dele para tomar o seu poder."""
+        return self.administra_em(alvo.instituicao) and (self.mestre or not alvo.mestre)
 
     @property
     def do_cartorio(self):
-        return self.orgao == Orgao.CARTORIO
+        return self.instituicao.cartorio
 
     @property
     def da_prefeitura(self):
-        return self.orgao == Orgao.PREFEITURA
+        return not self.do_cartorio
 
 
 class Etapa(models.TextChoices):
@@ -89,6 +108,11 @@ class Servico(models.TextChoices):
 
 
 class Guia(models.Model):
+    # As duas pontas. Só os usuários delas veem a guia (views.visiveis).
+    cartorio = models.ForeignKey(Instituicao, models.PROTECT, related_name="+")
+    destino = models.ForeignKey(
+        Instituicao, models.PROTECT, verbose_name="enviar para", related_name="+"
+    )
     # Como as pessoas chamam a guia. Pode repetir: um protocolo pode ter mais de
     # um imóvel, e uma guia cancelada pode ser reenviada.
     protocolo = models.CharField("número do protocolo", max_length=30)

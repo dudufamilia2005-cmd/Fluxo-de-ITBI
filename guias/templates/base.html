@@ -11,7 +11,7 @@
 {% if user.is_authenticated %}
 <header class="topo">
   <a class="marca" href="{% url 'lista' %}"><span class="selo">ITBI</span>
-    <span><strong>Fluxo de ITBI</strong><small>{{ user.get_orgao_display }}</small></span></a>
+    <span><strong>Fluxo de ITBI</strong><small>{{ user.instituicao }}</small></span></a>
   <nav>
     {% if not user.trocar_senha %}
     <a href="{% url 'lista' %}">Guias</a>

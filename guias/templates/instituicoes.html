@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block titulo %}Usuários{% endblock %}
+{% block corpo %}
+<h1>Usuários</h1>
+<section class="cartao">
+  <p id="rotulo" class="rotulo">Instituição</p>
+  <div class="escolha">
+    <details class="seletor">
+      <summary aria-describedby="rotulo">Selecione a instituição</summary>
+      <ul>
+      {% for i in instituicoes %}
+        <li><a href="{% url 'usuarios_da' i.pk %}">{{ i.nome }}<small>{{ i.ativos }} usuário{{ i.ativos|pluralize }} com acesso</small></a></li>
+      {% endfor %}
+      </ul>
+    </details>
+    <a class="botao" href="{% url 'nova_instituicao' %}">Cadastrar nova instituição</a>
+  </div>
+</section>
+{% endblock %}

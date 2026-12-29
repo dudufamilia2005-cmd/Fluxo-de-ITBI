@@ -1,7 +1,6 @@
 # Fluxo de ITBI
 
-Acompanhamento das guias de ITBI entre o Cartório do 1º Ofício de Morrinhos/GO e
-a Prefeitura. Cada pessoa entra com o próprio usuário, e tudo o que faz fica no
+Acompanhamento das guias de ITBI entre os cartórios e a Prefeitura de Morrinhos/GO. Cada pessoa entra com o próprio usuário, e tudo o que faz fica no
 histórico da guia, com nome e hora.
 
 ## O caminho de uma guia
@@ -49,7 +48,7 @@ O banco e os PDFs ficam no Supabase, porque o Vercel não tem disco. Uma vez só
 1. No projeto do Vercel, em **Storage**, criar um banco **Supabase** na região de
    **São Paulo** e conectá-lo ao projeto. As variáveis dele entram sozinhas.
 2. Em **Settings > Environment Variables**, criar, para *Production*:
-   - `ITBI_ADMIN_USUARIO`: o usuário do primeiro administrador do cartório.
+   - `ITBI_ADMIN_USUARIO`: o login do usuário mestre.
    - `ITBI_ADMIN_SENHA`: a senha provisória dele, com 10 caracteres ou mais e que
      não seja só de números. Será trocada no primeiro acesso.
 3. Em **Deployments**, refazer a publicação (*Redeploy*).
@@ -62,20 +61,22 @@ Domínio próprio vai na variável `ITBI_HOSTS`.
 
 No Vercel, cada envio aceita até 4 MB somando os arquivos; local, 15 MB por arquivo.
 
-## Usuários
+## Instituições e usuários
 
-Na tela **Usuários** se escolhe o perfil, **Escrevente** ou **Servidor da
-Prefeitura**, e os poderes: não administra ninguém, administra os servidores da
-Prefeitura, administra os escreventes ou administra todos. Cada um só cadastra quem
-está ao seu alcance e só concede poderes que também tem.
+Cada usuário pertence a uma instituição. Os cartórios enviam e concluem guias; as
+demais (a Prefeitura) recebem e avaliam. Um cartório não vê as guias do outro.
+
+Em **Usuários**, o usuário mestre escolhe a instituição, ou cadastra uma nova, e só
+então vê e cadastra os usuários dela. Os outros administradores vão direto para a
+própria instituição e não enxergam as demais.
 
 A senha criada ali é provisória e aparece uma vez; a pessoa escolhe a definitiva no
 primeiro acesso.
 
-Local, sem os dados fictícios, o primeiro administrador nasce por comando:
+Local, sem os dados fictícios, o usuário mestre nasce por comando:
 
 ```
-.venv\Scripts\python.exe manage.py cria_administrador cartorio
+.venv\Scripts\python.exe manage.py cria_administrador
 ```
 
 ## Testes

@@ -18,11 +18,12 @@
   {% if pagina.object_list %}
   <div class="cartao rola">
   <table>
-    <thead><tr><th>Protocolo</th><th>Adquirente e transmitente</th><th>Serviço</th><th>Matrícula</th><th>Etapa</th><th>Nesta etapa há</th></tr></thead>
+    <thead><tr><th>Protocolo</th>{% if user.da_prefeitura %}<th>Cartório</th>{% endif %}<th>Adquirente e transmitente</th><th>Serviço</th><th>Matrícula</th><th>Etapa</th><th>Nesta etapa há</th></tr></thead>
     <tbody>
     {% for g in pagina %}
       <tr>
         <td><a href="{% url 'guia' g.pk %}">{{ g.protocolo|default:"Sem protocolo" }}</a></td>
+        {% if user.da_prefeitura %}<td>{{ g.cartorio }}</td>{% endif %}
         <td><a href="{% url 'guia' g.pk %}">{{ g.adquirente }}</a><small>de {{ g.transmitente }}</small></td>
         <td>{{ g.get_servico_display|default:"não informado" }}</td>
         <td>{{ g.matricula }}</td>

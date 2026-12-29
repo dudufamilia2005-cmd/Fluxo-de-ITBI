@@ -23,15 +23,16 @@ from django.db import transaction
 from django.utils import timezone
 from django.utils.formats import number_format
 
-from .models import NA_PREFEITURA, Anexo, Etapa, Evento, Guia, Orgao
+from .models import NA_PREFEITURA, Anexo, Etapa, Evento, Guia
 
 
 class FluxoInvalido(Exception):
     """A ação não cabe na etapa em que a guia está. A mensagem vai para a tela."""
 
 
-def _exige(usuario, orgao):
-    if usuario.orgao != orgao:
+def _exige(usuario, instituicao_id):
+    """Não basta ser de um cartório: tem de ser do cartório desta guia."""
+    if usuario.instituicao_id != instituicao_id:
         raise PermissionDenied
 
 
@@ -88,8 +89,12 @@ def _reais(valor):
 
 @transaction.atomic
 def envia(usuario, dados, arquivo):
-    _exige(usuario, Orgao.CARTORIO)
-    guia = Guia.objects.create(criada_por=usuario, **dados)
+    """O cartório da guia é o de quem envia; o destino vem em `dados`."""
+    if not usuario.do_cartorio or dados["destino"].cartorio:
+        raise PermissionDenied
+    guia = Guia.objects.create(
+        criada_por=usuario, cartorio=usuario.instituicao, **dados
+    )
     _registra(guia, usuario, "Enviou a guia à prefeitura")
     _anexa(guia, usuario, Anexo.Tipo.GUIA, arquivo)
     return guia
@@ -97,7 +102,7 @@ def envia(usuario, dados, arquivo):
 
 @transaction.atomic
 def recebe(guia, usuario):
-    _exige(usuario, Orgao.PREFEITURA)
+    _exige(usuario, guia.destino_id)
     guia = _trava(guia, [Etapa.ENVIADA])
     _vai_para(guia, Etapa.RECEBIDA)
     _registra(guia, usuario, "Confirmou o recebimento")
@@ -105,7 +110,7 @@ def recebe(guia, usuario):
 
 @transaction.atomic
 def devolve(guia, usuario, *, avaliado, assinada, imposto=None):
-    _exige(usuario, Orgao.PREFEITURA)
+    _exige(usuario, guia.destino_id)
     guia = _trava(guia, [Etapa.RECEBIDA])
     if imposto is not None:
         _exige_cobranca(guia)
@@ -121,7 +126,8 @@ def devolve(guia, usuario, *, avaliado, assinada, imposto=None):
 def comprova(guia, usuario, comprovante):
     """Vem da prefeitura ou do cliente, pelo balcão do cartório. Só o cartório, que
     confere antes de concluir, pode trocar um comprovante errado."""
-    do_cartorio = usuario.orgao == Orgao.CARTORIO
+    do_cartorio = usuario.do_cartorio
+    _exige(usuario, guia.cartorio_id if do_cartorio else guia.destino_id)
     guia = _trava(guia, [Etapa.AVALIADA, Etapa.PAGA] if do_cartorio else [Etapa.AVALIADA])
     _exige_cobranca(guia)
     _anexa(guia, usuario, Anexo.Tipo.COMPROVANTE, comprovante)
@@ -139,7 +145,7 @@ def etapa_anterior(guia):
 
 @transaction.atomic
 def volta(guia, usuario, motivo):
-    _exige(usuario, Orgao.CARTORIO)
+    _exige(usuario, guia.cartorio_id)
     guia = _trava(guia, [Etapa.AVALIADA, Etapa.PAGA])
     destino = etapa_anterior(guia)
     refazer = (
@@ -152,7 +158,7 @@ def volta(guia, usuario, motivo):
 
 @transaction.atomic
 def conclui(guia, usuario):
-    _exige(usuario, Orgao.CARTORIO)
+    _exige(usuario, guia.cartorio_id)
     guia = _trava(guia, [Etapa.PAGA])
     _vai_para(guia, Etapa.CONCLUIDA)
     _registra(
@@ -164,7 +170,7 @@ def conclui(guia, usuario):
 @transaction.atomic
 def exclui(guia, usuario):
     """Some para a prefeitura; o cartório ainda a encontra, com o histórico."""
-    _exige(usuario, Orgao.CARTORIO)
+    _exige(usuario, guia.cartorio_id)
     guia = _trava(guia, [Etapa.ENVIADA])
     _vai_para(guia, Etapa.EXCLUIDA)
     _registra(guia, usuario, "Excluiu a guia antes do recebimento")
@@ -172,7 +178,7 @@ def exclui(guia, usuario):
 
 @transaction.atomic
 def cancela(guia, usuario, motivo):
-    _exige(usuario, Orgao.CARTORIO)
+    _exige(usuario, guia.cartorio_id)
     guia = _trava(guia, NA_PREFEITURA)
     _vai_para(guia, Etapa.CANCELADA)
     _registra(guia, usuario, "Cancelou a guia", motivo)

@@ -1,6 +1,6 @@
 # Fluxo de ITBI
 
-Sistema Django (Python 3.14) para o fluxo de guias de ITBI entre cartório e
+Sistema Django (Python 3.14) para o fluxo de guias de ITBI entre cartórios e
 prefeitura. O README explica o caminho da guia e como rodar.
 
 **O repositório é público.** Banco, anexos e chave moram em `dados/`, ignorada
@@ -9,11 +9,13 @@ exemplo.
 
 ## Onde mexer
 
-- `guias/fluxo.py`: as regras. Toda mudança de etapa passa por ali, que confere o
-  órgão, trava a guia, relê a etapa e registra o histórico. View nenhuma altera
+- `guias/fluxo.py`: as regras. Toda mudança de etapa passa por ali, que confere a
+  instituição, trava a guia, relê a etapa e registra o histórico. View nenhuma altera
   `etapa` diretamente.
-- `guias/views.py`, `visiveis()`: o que cada órgão enxerga. Toda busca de guia ou
+- `guias/views.py`, `visiveis()`: o que cada instituição enxerga. Toda busca de guia ou
   de anexo parte dela.
+- `guias/formatos.py`: CNPJ, CNS e milhar. O `app.js` repete as regras só para a
+  pessoa ver o número formatado enquanto digita; mudou num, muda no outro.
 - `guias/tests.py`: rodar antes de confiar em qualquer mudança.
 
 ## Decisões da serventia (28/12/2026)
@@ -26,10 +28,24 @@ exemplo.
 - Hospedagem no Vercel. Banco e anexos no Supabase, escolhido por não haver disco lá.
 - A guia é chamada pelo número do protocolo, obrigatório; o `pk` só aparece no
   endereço da página. O protocolo pode repetir (mais de um imóvel no mesmo título).
-- Quem administra quem é escolhido no cadastro (`Poder`), e não decorre do órgão.
-  Ninguém concede poder maior que o seu, nem mexe em quem pode mais
-  (`Usuario.pode_administrar`); sem isso, redefinir uma senha seria promoção.
 - Três tipos de serviço (`Servico`). O "apenas para avaliação" é sem cobrança.
+
+## Instituições (decisão da serventia, 29/12/2026)
+
+- Há mais de um cartório. Todo usuário é de uma `Instituicao`, e o tipo dela diz o
+  lado: "Cartórios" enviam e concluem; "Outros" (a prefeitura) recebem e avaliam.
+- O usuário mestre administra os usuários de todas e cadastra instituições. Os demais
+  administradores só alcançam a própria. Ninguém vira mestre pela tela, nem mexe nele
+  (`Usuario.pode_administrar`); sem isso, redefinir a senha dele seria promoção.
+- A guia tem `cartorio` e `destino`, e só essas duas instituições a veem. O mestre não
+  é exceção: administra usuários, não lê a guia de outro cartório.
+- O destino só aparece no formulário quando há mais de uma instituição em "Outros".
+- As duas primeiras nascem na migração 0006, sem CNPJ nem CNS; o mestre os completa.
+- CNS tem 6 dígitos (`00.000-0`), conforme os Provimentos CN/CNJ 218 e 242/2026. O
+  pedido falava em `xx.xxx-xx`. CNPJ aceita letras, como os emitidos desde julho/2026.
+- Não se conferem os dígitos verificadores, só o tamanho.
+- Matrícula e protocolo só ganham ponto se forem número puro; "T-6" e "012" ficam. A
+  inscrição municipal que já vier pontuada também fica como a prefeitura a escreve.
 
 ## Decisões de desenho
 
@@ -67,6 +83,7 @@ exemplo.
 
 ## Antes do uso real
 
+- Rodar as migrações 0003 a 0007 num Postgres: até aqui só foram testadas no SQLite.
 - Backup do banco e dos anexos, prazo de guarda e o ajuste com a prefeitura sobre
   dados pessoais (LGPD).
 - Conferir se os planos contratados do Vercel e do Supabase admitem este uso.

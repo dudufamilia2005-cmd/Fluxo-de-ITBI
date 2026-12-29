@@ -4,6 +4,7 @@
 <form method="post" enctype="multipart/form-data" class="cartao medio">
   {% csrf_token %}
   <h1>Enviar guia à prefeitura</h1>
+  {% if form.destino %}{% include "_campo.html" with campo=form.destino %}{% endif %}
   <div class="dupla">
     {% include "_campo.html" with campo=form.protocolo %}
     {% include "_campo.html" with campo=form.servico %}

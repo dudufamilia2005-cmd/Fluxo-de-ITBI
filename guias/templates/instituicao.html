@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block titulo %}{% if instituicao.pk %}Dados da instituição{% else %}Nova instituição{% endif %}{% endblock %}
+{% block corpo %}
+<form method="post" class="cartao medio">
+  {% csrf_token %}
+  <h1>{% if instituicao.pk %}Dados da instituição{% elif instituicao.cartorio %}Cadastrar cartório{% else %}Cadastrar outra instituição{% endif %}</h1>
+  {% for campo in form %}{% include "_campo.html" %}{% endfor %}
+  <div class="acoes"><button class="principal">{% if instituicao.pk %}Salvar{% else %}Cadastrar{% endif %}</button>
+    <a href="{% if instituicao.pk %}{% url 'usuarios_da' instituicao.pk %}{% else %}{% url 'nova_instituicao' %}{% endif %}">Voltar</a></div>
+</form>
+{% endblock %}

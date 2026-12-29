@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block titulo %}Nova instituição{% endblock %}
+{% block corpo %}
+<div class="medio">
+  <a href="{% url 'usuarios' %}">Instituições</a>
+  <h1>Cadastrar nova instituição</h1>
+  <div class="dupla">
+    <a class="cartao opcao" href="{% url 'cadastra_instituicao' 'cartorio' %}"><strong>Cartórios</strong><small>Enviam as guias, acompanham e concluem.</small></a>
+    <a class="cartao opcao" href="{% url 'cadastra_instituicao' 'outro' %}"><strong>Outros</strong><small>Prefeituras e demais órgãos que recebem e avaliam as guias.</small></a>
+  </div>
+</div>
+{% endblock %}
