@@ -12,6 +12,8 @@ from .models import Guia, Instituicao, Poder, Servico, Usuario
 TENTATIVAS = 5
 BLOQUEIO = timedelta(minutes=15)
 
+SO_NUMERO = {"data-mascara": "numero", "inputmode": "numeric"}
+
 PDF = {b"%PDF-": ("application/pdf", ".pdf")}
 IMAGENS = {
     b"\xff\xd8\xff": ("image/jpeg", ".jpg"),
@@ -83,8 +85,8 @@ class GuiaForm(forms.ModelForm):
             "matricula", "inscricao", "valor_declarado",
         ]
         widgets = {
-            "protocolo": forms.TextInput(attrs={"data-mascara": "milhar"}),
-            "matricula": forms.TextInput(attrs={"data-mascara": "milhar"}),
+            "protocolo": forms.TextInput(attrs=SO_NUMERO),
+            "matricula": forms.TextInput(attrs=SO_NUMERO),
             "inscricao": forms.TextInput(attrs={"data-mascara": "inscricao"}),
         }
 
@@ -99,10 +101,10 @@ class GuiaForm(forms.ModelForm):
             del self.fields["destino"]
 
     def clean_protocolo(self):
-        return formatos.milhar(self.cleaned_data["protocolo"])
+        return formatos.numero(self.cleaned_data["protocolo"])
 
     def clean_matricula(self):
-        return formatos.milhar(self.cleaned_data["matricula"])
+        return formatos.numero(self.cleaned_data["matricula"])
 
     def clean_inscricao(self):
         # A pontuação que a pessoa digitou é a da prefeitura: "1.02.003" fica assim.

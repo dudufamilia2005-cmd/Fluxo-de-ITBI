@@ -26,3 +26,11 @@ def milhar(texto):
     if not re.fullmatch(r"[1-9][0-9.]*", texto):
         return texto
     return f"{int(texto.replace('.', '')):,}".replace(",", ".")
+
+
+def numero(texto):
+    """Protocolo e matrícula: só número. Com letra, recusa, em vez de adivinhar."""
+    c = re.sub(r"[.\s]", "", texto)
+    if not re.fullmatch(r"[0-9]+", c) or not int(c):
+        raise ValidationError("Use apenas números.")
+    return milhar(str(int(c)))

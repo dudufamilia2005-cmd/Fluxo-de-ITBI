@@ -46,8 +46,9 @@ exemplo.
 - CNS tem 6 dígitos (`00.000-0`), conforme os Provimentos CN/CNJ 218 e 242/2026. O
   pedido falava em `xx.xxx-xx`. CNPJ aceita letras, como os emitidos desde julho/2026.
 - Não se conferem os dígitos verificadores, só o tamanho.
-- Matrícula e protocolo só ganham ponto se forem número puro; "T-6" e "012" ficam. A
-  inscrição municipal que já vier pontuada também fica como a prefeitura a escreve.
+- Protocolo e matrícula só aceitam número (decisão da serventia), com o ponto posto
+  pelo sistema. A inscrição municipal que já vier pontuada, ou com letra, fica como a
+  prefeitura a escreve.
 
 ## Decisões de desenho
 

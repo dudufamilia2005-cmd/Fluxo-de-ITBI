@@ -287,6 +287,15 @@ class Envio(Base):
         })
         self.assertEqual(set(r.context["form"].errors), {"protocolo", "servico"})
 
+    def test_protocolo_e_matricula_recusam_letra(self):
+        self.client.force_login(self.cartorio)
+        r = self.client.post(reverse("nova"), {
+            "protocolo": "88d", "matricula": "181.515ddddd", "servico": "contrato",
+            "adquirente": "a", "transmitente": "b", "arquivo": pdf("g"),
+        })
+        self.assertEqual(set(r.context["form"].errors), {"protocolo", "matricula"})
+        self.assertFalse(Guia.objects.exists())
+
     def test_protocolo_identifica_a_guia(self):
         guia = self.guia()
         self.client.force_login(self.prefeitura)
@@ -570,6 +579,14 @@ class Formatos(TestCase):
         ):
             with self.subTest(entrada):
                 self.assertEqual(funcao(entrada), saida)
+
+    def test_numero_nao_aceita_letra(self):
+        for entrada, saida in (("26714", "26.714"), ("26.714", "26.714"),
+                               (" 0181515 ", "181.515"), ("7", "7")):
+            self.assertEqual(formatos.numero(entrada), saida)
+        for entrada in ("88d", "181.515ddddd", "T-6", "26.714 e 26.715", "0", ".", "-5"):
+            with self.subTest(entrada), self.assertRaises(ValidationError):
+                formatos.numero(entrada)
 
     def test_recusa_incompleto(self):
         for funcao, entrada in ((formatos.cnpj, "1122233300018"), (formatos.cns, "12345"),

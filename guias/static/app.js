@@ -57,8 +57,7 @@ const encaixa = (c, molde) => {
 const mascaras = {
   cnpj: (v) => encaixa(v.toUpperCase().replace(/[^0-9A-Z]/g, ""), "00.000.000/0000-00"),
   cns: (v) => encaixa(v.replace(/\D/g, ""), "00.000-0"),
-  // Letra, barra ou zero à esquerda: não é um número a pontuar, fica como veio.
-  milhar: (v) => /^[1-9][\d.]*$/.test(v) ? milhar(v.replace(/\./g, "")) : v,
+  numero: (v) => milhar(v.replace(/\D/g, "").replace(/^0+/, "")),
   valor: (v) => {
     const [inteiro, ...resto] = v.replace(/[^\d,]/g, "").split(",");
     const reais = milhar(inteiro.replace(/^0+(?=\d)/, ""));
@@ -82,6 +81,10 @@ document.addEventListener("input", (e) => {
   // Colado de uma planilha: em "250000.50" o ponto é a vírgula dos centavos.
   if (campo.dataset.mascara === "valor" && e.inputType === "insertFromPaste") {
     valor = valor.trim().replace(/^([^.,]*)\.(\d{1,2})$/, "$1,$2");
+  }
+  // Colado "26.714 e 26.715": fica o primeiro, em vez de emendar os dois num só.
+  if (campo.dataset.mascara === "numero" && e.inputType === "insertFromPaste") {
+    valor = valor.match(/\d[\d.]*/)?.[0] ?? "";
   }
   const novo = mascara(valor);
   if (novo === campo.value) return;
