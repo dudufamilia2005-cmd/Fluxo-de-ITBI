@@ -98,6 +98,9 @@ MIDDLEWARE = [
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
 
+if DEMO:
+    MIDDLEWARE.insert(0, "guias.demonstracao.EstadoCompartilhado")
+
 ROOT_URLCONF = "config.urls"
 WSGI_APPLICATION = "config.wsgi.application"
 TEMPLATES = [
@@ -163,6 +166,8 @@ if PRODUCAO:
             "bucket": BUCKET,
         },
     }
+elif DEMO:
+    STORAGES["default"] = {"BACKEND": "guias.demonstracao.AnexosCompartilhados"}
 # O Vercel recusa requisição acima de 4,5 MB, somados todos os anexos do envio.
 ENVIO_MAXIMO_MB = 4 if NUVEM else 15
 

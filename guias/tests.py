@@ -1,10 +1,15 @@
 """O que não pode quebrar: quem vê o quê, quem faz o quê, e em que etapa."""
+import json
+import os
 import shutil
+import subprocess
+import sys
 import tempfile
 import threading
 from decimal import Decimal
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
+from django.conf import settings
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.contrib.auth.hashers import check_password, make_password
@@ -640,3 +645,100 @@ class Lista(Base):
             call_command("semeia_teste")
         with override_settings(PRODUCAO=True), self.assertRaises(CommandError):
             call_command("semeia_teste")
+
+
+class Demonstracao(TestCase):
+    """Duas cópias do site, em processos e discos separados, com o mesmo cache."""
+
+    COPIA = """
+import os, re, sys
+from config.wsgi import application
+from django.test import Client
+from guias.management.commands.semeia_teste import OUTRAS_SENHAS, pdf
+k = {"secure": True, "HTTP_HOST": "x.vercel.app"}
+def entra(login, senha):
+    c = Client()
+    r = c.post("/entrar/", {"username": login, "password": senha}, **k)
+    print("ENTROU" if r.status_code == 302 else "RECUSADO", login)
+    return c
+if len(sys.argv) == 1:
+    c = entra("Eduardo", OUTRAS_SENHAS["Eduardo"])
+    r = c.post("/instituicoes/nova/cartorio/",
+               {"cnpj": "11222333000181", "cns": "123456", "nome": "Novo"}, **k)
+    r = c.post(r["Location"], {"first_name": "T", "last_name": "T",
+                               "username": "teste", "administra": "propria"}, **k)
+    grande = pdf("g")
+    grande.seek(0, 2); grande.write(os.urandom(3_000_000)); grande.seek(0)
+    c.post("/guias/nova/", {"protocolo": "1234", "servico": "contrato", "matricula": "1",
+        "adquirente": "a", "transmitente": "b", "arquivo": grande}, **k)
+    print("SENHA", re.search("<code>(.*?)</code>", r.content.decode())[1])
+else:
+    entra("teste", sys.argv[1])
+    c = entra("Eduardo", OUTRAS_SENHAS["Eduardo"])
+    r = c.get("/guias/5/", **k)
+    print("GUIA", r.status_code)
+    r = c.get(re.search("/anexos/[0-9]+/", r.content.decode())[0], **k)
+    print("ANEXO", len(b"".join(r.streaming_content)) if r.streaming else r.status_code)
+print("ESTADO", r.headers["X-Demonstracao"].split()[1])
+"""
+
+    def setUp(self):
+        guardados = self.guardados = {}
+
+        class Falso(BaseHTTPRequestHandler):
+            def responde(self, codigo, corpo=b""):
+                self.send_response(codigo)
+                self.send_header("Content-Length", str(len(corpo)))
+                self.end_headers()
+                self.wfile.write(corpo)
+
+            def do_GET(self):
+                corpo = guardados.get(self.path)
+                self.responde(200, corpo) if corpo else self.responde(404)
+
+            def do_POST(self):
+                corpo = self.rfile.read(int(self.headers["Content-Length"]))
+                if len(corpo) > 2_000_000:
+                    return self.responde(413)
+                guardados[self.path] = corpo
+                self.responde(200)
+
+            def log_message(self, *args):
+                pass
+
+        servidor = HTTPServer(("127.0.0.1", 0), Falso)
+        self.addCleanup(servidor.server_close)
+        self.addCleanup(servidor.shutdown)
+        threading.Thread(target=servidor.serve_forever, daemon=True).start()
+        self.cache = {
+            "RUNTIME_CACHE_ENDPOINT": f"http://127.0.0.1:{servidor.server_port}/c/",
+            "RUNTIME_CACHE_HEADERS": json.dumps({"x": "y"}),
+        }
+
+    def copia(self, *args, **ambiente):
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as pasta:
+            limpo = {c: v for c, v in os.environ.items()
+                     if c not in ("POSTGRES_URL", "DJANGO_SETTINGS_MODULE")}
+            saida = subprocess.run(
+                [sys.executable, "-c", self.COPIA, *args], cwd=settings.BASE_DIR,
+                capture_output=True, text=True, encoding="utf-8", timeout=60,
+                env=limpo | {"VERCEL": "1", "PYTHONIOENCODING": "utf-8", "TEMP": pasta,
+                             "TMP": pasta, "TMPDIR": pasta} | ambiente,
+            )
+        self.assertEqual(saida.returncode, 0, saida.stderr)
+        return dict(li.split(" ", 1) for li in saida.stdout.splitlines()
+                    if li.split(" ")[0].isupper()), saida.stdout
+
+    def test_o_que_se_cria_numa_copia_vale_na_outra(self):
+        primeira, _ = self.copia(**self.cache)
+        segunda, tudo = self.copia(primeira["SENHA"], **self.cache)
+        self.assertIn("ENTROU teste", tudo)
+        self.assertIn("ENTROU Eduardo", tudo)
+        self.assertEqual(segunda["GUIA"], "200")
+        self.assertGreater(int(segunda["ANEXO"]), 3_000_000)
+        self.assertNotIn("Criados", tudo)  # a segunda não semeou por cima
+
+    def test_sem_cache_continua_funcionando_isolada(self):
+        dados, tudo = self.copia()
+        self.assertIn("ENTROU Eduardo", tudo)
+        self.assertEqual(dados["ESTADO"], "isolada")

@@ -64,9 +64,11 @@ exemplo.
 
 ## Na nuvem
 
-- **Demonstração** (`DEMO`): Vercel sem `POSTGRES_URL`. Cada instância semeia um
-  SQLite na pasta temporária (`guias/demonstracao.py`); a sessão vai no cookie e o
-  hash tem sal fixo, para o login valer em todas. Só nela senha errada não bloqueia
+- **Demonstração** (`DEMO`): Vercel sem `POSTGRES_URL`. Cada instância tem um
+  SQLite na pasta temporária, e o Runtime Cache do Vercel o mantém igual em todas
+  (`guias/demonstracao.py`); sem isso, usuário criado numa não entrava na outra. O
+  cabeçalho `X-Demonstracao` mostra a cópia que atendeu e a versão do estado. A sessão
+  vai no cookie e o hash tem sal fixo, para o login valer mesmo se o cache falhar. Só nela senha errada não bloqueia
   o usuário (decisão do cartório, 28/12/2026). Conectar o Supabase a desliga.
 - O mesmo código roda local e no Vercel. Em `config/settings.py`, `NUVEM` liga as
   travas de HTTPS e desliga o DEBUG diante de qualquer variável de nuvem; `PRODUCAO`

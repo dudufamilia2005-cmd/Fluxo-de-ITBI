@@ -38,8 +38,8 @@ O sistema local atende apenas esta máquina e não tem backup: só dados fictíc
 ## Demonstração no Vercel
 
 Basta importar o repositório. Sem banco conectado, o site sobe com os usuários e as
-guias fictícios de `semeia_teste.py`. O que for feito ali se apaga de tempos em
-tempos, e a senha é pública: **nada de guia real**.
+guias fictícios de `semeia_teste.py`. O que for feito ali fica num cache do
+Vercel, que pode apagá-lo a qualquer momento, e a senha é pública: **nada de guia real**.
 
 ## Uso real no Vercel
 

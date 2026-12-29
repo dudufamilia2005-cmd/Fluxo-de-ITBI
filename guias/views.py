@@ -207,9 +207,11 @@ def cancelar(guia, usuario, dados):
 @csp_override({})  # a política da página impede o leitor de PDF do navegador
 def anexo(request, pk):
     a = get_object_or_404(Anexo, pk=pk, guia__in=visiveis(request.user))
-    resposta = FileResponse(
-        a.arquivo.open("rb"), filename=a.nome_original, content_type=a.mime
-    )
+    try:
+        arquivo = a.arquivo.open("rb")
+    except FileNotFoundError:  # só na demonstração, que descarta os anexos
+        raise Http404
+    resposta = FileResponse(arquivo, filename=a.nome_original, content_type=a.mime)
     resposta["Cache-Control"] = "private, no-store"
     return resposta
 
