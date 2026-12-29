@@ -17,6 +17,10 @@ if (lista) {
 // Dois cliques em "Enviar" não podem virar duas guias.
 document.addEventListener("submit", (e) => {
   if (e.target.method !== "post") return;
+  if (e.target.dataset.confirma && !confirm(e.target.dataset.confirma)) {
+    e.preventDefault();
+    return;
+  }
   // Acima do limite a hospedagem recusa antes de o sistema poder explicar.
   const campos = [...e.target.querySelectorAll("[data-maximo-mb]")];
   const bytes = campos.flatMap((c) => [...c.files]).reduce((n, f) => n + f.size, 0);
@@ -101,21 +105,24 @@ const semPontos = (t) => t.replace(/[.\/-]/g, "");
 document.querySelectorAll("[data-filtra]").forEach((campo) => {
   const itens = [...document.querySelectorAll(campo.dataset.filtra)]
     .filter((i) => i.dataset.busca !== undefined);
-  const nada = campo.parentElement.querySelector(".nada");
+  const quadro = campo.closest("[data-pesquisa]");
+  const nada = quadro.querySelector(".nada");
+  const situacao = quadro.querySelector("select[data-situacao]");
   const filtra = () => {
     const termos = simples(campo.value).split(/\s+/).filter(Boolean);
     let vistos = 0;
     for (const item of itens) {
       const texto = simples(item.dataset.busca);
-      const achou = termos.every(
-        (t) => texto.includes(t) || (/\d/.test(t) && semPontos(texto).includes(semPontos(t)))
-      );
+      const achou = (!situacao?.value || item.dataset.situacao === situacao.value) &&
+        termos.every((t) => texto.includes(t) ||
+          (/\d/.test(t) && semPontos(texto).includes(semPontos(t))));
       item.hidden = !achou;
       vistos += achou;
     }
-    nada.hidden = vistos > 0 || !termos.length;
+    nada.hidden = vistos > 0 || !(termos.length || situacao?.value);
   };
   campo.addEventListener("input", filtra);
+  situacao?.addEventListener("change", filtra);
   campo.addEventListener("keydown", (e) => {
     if (e.key !== "Enter") return;
     // Sobrou uma instituição só: Enter a abre.

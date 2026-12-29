@@ -25,6 +25,7 @@ urlpatterns = [
          name="edita_instituicao"),
     path("usuarios/<int:pk>/senha/", views.redefinir_senha, name="redefinir_senha"),
     path("usuarios/<int:pk>/acesso/", views.alternar_acesso, name="alternar_acesso"),
+    path("usuarios/<int:pk>/excluir/", views.excluir_usuario, name="excluir_usuario"),
     path("senha/", views.TrocarSenha.as_view(), name="trocar_senha"),
     path("sair/", LogoutView.as_view(), name="sair"),
     path("entrar/", LoginView.as_view(

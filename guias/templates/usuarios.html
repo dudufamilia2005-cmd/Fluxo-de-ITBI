@@ -8,19 +8,27 @@
   {% if user.mestre %}<a class="botao" href="{% url 'edita_instituicao' instituicao.pk %}">{% if instituicao.cnpj %}Alterar dados{% else %}Completar dados{% endif %}</a>{% endif %}
 </div>
 <div class="colunas">
-<div>
-<input type="search" class="pesquisa" data-filtra="#usuarios > tr" aria-label="Pesquisar usuário" placeholder="Pesquisar por nome ou usuário" autocomplete="off">
+<div data-pesquisa>
+<div class="pesquisa">
+<input type="search" data-filtra="#usuarios > tr" aria-label="Pesquisar usuário" placeholder="Pesquisar por nome ou usuário" autocomplete="off">
+<select data-situacao aria-label="Filtrar por situação">
+  <option value="">Ativos e inativos</option>
+  <option value="ativo">Ativos</option>
+  <option value="inativo">Inativos</option>
+</select>
+</div>
 <div class="cartao rola">
 <table>
   <thead><tr><th>Nome</th><th>Último acesso</th><th></th></tr></thead>
   <tbody id="usuarios">
   {% for u, pode in usuarios %}
-  <tr data-busca="{{ u.nome }} {{ u.username }}">
+  <tr data-busca="{{ u.nome }} {{ u.username }}" data-situacao="{% if u.is_active %}ativo{% else %}inativo{% endif %}">
     <td>{{ u.nome }}<small>{{ u.username }}{% if not u.is_active %} · desativado{% endif %}</small>{% if u.administra %}<small>{{ u.get_administra_display }}</small>{% endif %}</td>
     <td>{{ u.last_login|date:"d/m/Y H:i"|default:"nunca" }}</td>
     <td><div class="acoes">
       {% if pode and u.is_active %}<form method="post" action="{% url 'redefinir_senha' u.pk %}">{% csrf_token %}<button>Nova senha</button></form>{% endif %}
       {% if pode and u != user %}<form method="post" action="{% url 'alternar_acesso' u.pk %}">{% csrf_token %}<button>{% if u.is_active %}Desativar{% else %}Reativar{% endif %}</button></form>{% endif %}
+      {% if pode and not u.is_active %}<form method="post" action="{% url 'excluir_usuario' u.pk %}" data-confirma="Excluir {{ u.nome }}? Não dá para desfazer.">{% csrf_token %}<button class="vermelho">Excluir</button></form>{% endif %}
     </div></td>
   </tr>
   {% empty %}

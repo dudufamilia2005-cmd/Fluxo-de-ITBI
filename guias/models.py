@@ -55,6 +55,8 @@ class Usuario(AbstractUser):
     administra = models.CharField(
         "poderes", max_length=10, choices=Poder, default=Poder.NENHUM, blank=True
     )
+    # Quem já mexeu em guia não se apaga: some das telas, e o histórico guarda o nome.
+    excluido = models.BooleanField("excluído", default=False)
     trocar_senha = models.BooleanField(default=True)
     falhas = models.PositiveSmallIntegerField(default=0)
     bloqueado_ate = models.DateTimeField(null=True, blank=True)

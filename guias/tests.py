@@ -416,6 +416,41 @@ class Instituicoes(Base):
             alvo.refresh_from_db()
             self.assertFalse(alvo.is_active)
 
+    def test_excluir_so_depois_de_desativar(self):
+        self.client.force_login(self.cartorio)
+        url = reverse("excluir_usuario", args=[self.comum.pk])
+        self.assertEqual(self.client.post(url).status_code, 404)
+        pagina = reverse("usuarios_da", args=[self.casa.pk])
+        self.assertNotContains(self.client.get(pagina), url)
+        self.client.post(reverse("alternar_acesso", args=[self.comum.pk]))
+        self.assertContains(self.client.get(pagina), url)
+        self.assertContains(self.client.get(pagina), 'data-situacao="inativo"')
+        self.assertRedirects(self.client.post(url), pagina)
+        self.assertFalse(Usuario.objects.filter(pk=self.comum.pk).exists())
+
+    def test_excluir_quem_mexeu_em_guia_preserva_o_historico(self):
+        guia = self.guia(Etapa.RECEBIDA)
+        Usuario.objects.filter(pk=self.prefeitura.pk).update(
+            is_active=False, first_name="Davi", last_name="Silva"
+        )
+        self.client.force_login(self.cartorio)
+        self.client.post(reverse("excluir_usuario", args=[self.prefeitura.pk]))
+        self.prefeitura.refresh_from_db()
+        self.assertTrue(self.prefeitura.excluido)
+        r = self.client.get(reverse("usuarios_da", args=[self.morrinhos.pk]))
+        self.assertEqual(r.context["usuarios"], [])
+        self.assertContains(self.client.get(reverse("guia", args=[guia.pk])), "Davi Silva")
+        r = self.client.post(reverse("alternar_acesso", args=[self.prefeitura.pk]))
+        self.assertEqual(r.status_code, 404)
+        self.cadastra(self.cartorio, "prefeitura", self.morrinhos)  # o login ficou livre
+        self.assertTrue(Usuario.objects.filter(username="prefeitura").exists())
+
+    def test_ninguem_exclui_na_instituicao_alheia(self):
+        Usuario.objects.filter(pk=self.comum.pk).update(is_active=False)
+        self.client.force_login(self.vizinho)
+        r = self.client.post(reverse("excluir_usuario", args=[self.comum.pk]))
+        self.assertEqual(r.status_code, 403)
+
     def test_cadastro_de_cartorio_e_de_outros(self):
         self.client.force_login(self.cartorio)
         novo = lambda tipo, **d: self.client.post(  # noqa: E731
@@ -656,6 +691,32 @@ class Lista(Base):
         for termo in ("fulana", "26.714", "26714", "187.491", "187491"):
             with self.subTest(termo):
                 self.assertContains(self.client.get(reverse("lista"), {"q": termo}), "Beltrano")
+
+    def test_minhas_guias_soma_aos_outros_filtros(self):
+        def lista(quem, **filtros):
+            self.client.force_login(quem)
+            r = self.client.get(reverse("lista"), filtros)
+            return {g.pk for g in r.context["pagina"]}, r
+
+        enviada, paga = self.guia(), self.guia(Etapa.PAGA)
+        servidor = Usuario.objects.create(
+            username="s", instituicao=self.morrinhos, trocar_senha=False
+        )
+        fluxo.recebe(recebida := self.guia(), servidor)
+        todas = {enviada.pk, paga.pk, recebida.pk}
+        self.assertEqual(lista(self.cartorio, minhas=1)[0], todas)
+        self.assertEqual(lista(self.comum)[0], todas)
+        self.assertEqual(lista(self.comum, minhas=1)[0], set())
+        self.assertEqual(lista(self.prefeitura, minhas=1)[0], {paga.pk})
+        self.assertEqual(lista(servidor, minhas=1)[0], {recebida.pk})
+        self.assertEqual(lista(servidor, minhas=1, etapa="paga")[0], set())
+        vistas, r = lista(self.prefeitura, minhas=1, etapa="paga", q="fulana")
+        self.assertEqual(vistas, {paga.pk})
+        self.assertContains(r, "?minhas=1&amp;etapa=recebida&amp;q=fulana")
+        self.assertContains(r, "?etapa=paga&amp;q=fulana")  # o que desliga o filtro
+        self.assertEqual(dict((v, n) for v, _, n in r.context["abas"])["enviada"], 0)
+        # Quem deu andamento em mais de um passo não faz a guia repetir.
+        self.assertEqual(len(r.context["pagina"].object_list), 1)
 
     def test_telas_abrem_em_todas_as_etapas(self):
         for etapa in (Etapa.ENVIADA, Etapa.RECEBIDA, Etapa.AVALIADA, Etapa.PAGA):

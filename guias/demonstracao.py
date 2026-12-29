@@ -25,11 +25,16 @@ from django.db.migrations.recorder import MigrationRecorder
 
 registro = logging.getLogger(__name__)
 PEDACO = 1_400_000  # o cache recusa item acima de 2 MB, e o base64 cresce um terço
+CHAVE = "banco:0007_exige_instituicao"  # o nome ficou; trocá-lo zera a demonstração
 VALIDADE = {"ttl": 30 * 24 * 60 * 60}
 
 
 def contexto(request):
     return {"demonstracao": settings.DEMO}
+
+
+def ultima_migracao():
+    return MigrationRecorder.Migration.objects.filter(app="guias").latest("name").name
 
 
 def tira_exemplos():
@@ -75,10 +80,7 @@ class EstadoCompartilhado:
         self.versao = None
         self.arquivo = Path(settings.DATABASES["default"]["NAME"])
         call_command("migrate", interactive=False, verbosity=0)
-        # Mudou a estrutura das tabelas, começa outro estado.
-        self.chave = "banco:" + MigrationRecorder.Migration.objects.filter(
-            app="guias"
-        ).latest("name").name
+        self.migracao = ultima_migracao()
 
     def __call__(self, request):
         # Uma por vez: trocar o arquivo do banco no meio de outra requisição a
@@ -97,7 +99,7 @@ class EstadoCompartilhado:
         from .models import Usuario
 
         try:
-            estado = _cache().get(self.chave)
+            estado = _cache().get(CHAVE)
         except Exception:
             registro.exception("Cache indisponível: esta cópia segue isolada")
             estado, self.versao = None, None
@@ -106,7 +108,10 @@ class EstadoCompartilhado:
                 connection.close()
                 self.arquivo.write_bytes(_desempacota(estado["banco"]))
                 self.versao = estado["versao"]
-                if tira_exemplos():
+                antigo = ultima_migracao() < self.migracao
+                if antigo:  # publicado antes de uma mudança nas tabelas
+                    call_command("migrate", interactive=False, verbosity=0)
+                if tira_exemplos() or antigo:
                     self.publica()
             return
         if not Usuario.objects.exists():
@@ -116,7 +121,7 @@ class EstadoCompartilhado:
     def publica(self):
         versao = uuid4().hex[:8]
         try:
-            _cache().set(self.chave, {
+            _cache().set(CHAVE, {
                 "versao": versao, "banco": _empacota(self.arquivo.read_bytes()),
             }, VALIDADE)
         except Exception:

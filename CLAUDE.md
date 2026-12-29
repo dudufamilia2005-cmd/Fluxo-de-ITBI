@@ -41,6 +41,8 @@ exemplo.
   é exceção: administra usuários, não lê a guia de outro cartório.
 - O destino só aparece no formulário quando há mais de uma instituição em "Outros".
 - As duas primeiras nascem na migração 0006, sem CNPJ nem CNS; o mestre os completa.
+- Excluir usuário: só depois de desativado. Quem nunca mexeu em guia é apagado; dos
+  outros o cadastro fica, com `excluido`, porque o histórico das guias aponta para ele.
 - CNS tem 6 dígitos (`00.000-0`), conforme os Provimentos CN/CNJ 218 e 242/2026. O
   pedido falava em `xx.xxx-xx`. CNPJ aceita letras, como os emitidos desde julho/2026.
 - Não se conferem os dígitos verificadores, só o tamanho.

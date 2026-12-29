@@ -4,7 +4,8 @@ from django.contrib import messages
 from django.contrib.auth.views import PasswordChangeView
 from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
-from django.db.models import Count, Q
+from django.db import transaction
+from django.db.models import Count, ProtectedError, Q
 from django.http import FileResponse, Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse_lazy
@@ -19,7 +20,7 @@ from .forms import (
     InstituicaoForm, UsuarioForm,
 )
 from .models import (
-    CAMINHO, EM_ANDAMENTO, NA_PREFEITURA, Anexo, Etapa, Guia, Instituicao,
+    CAMINHO, EM_ANDAMENTO, NA_PREFEITURA, Anexo, Etapa, Evento, Guia, Instituicao,
     Usuario,
 )
 
@@ -42,6 +43,12 @@ def visiveis(usuario):
 @require_GET
 def lista(request):
     guias = visiveis(request.user)
+    minhas = "minhas" in request.GET
+    if minhas:
+        # Cadastrar, receber, avaliar, concluir: tudo o que se faz deixa um evento.
+        guias = guias.filter(
+            pk__in=Evento.objects.filter(usuario=request.user).values("guia")
+        )
     contagem = dict(guias.values_list("etapa").annotate(Count("pk")))
     etapas = [e for e in Etapa if e != Etapa.EXCLUIDA or request.user.do_cartorio]
     filtro = request.GET.get("etapa", "")
@@ -78,6 +85,7 @@ def lista(request):
             request.GET.get("pagina")
         ),
         "abas": abas, "filtro": filtro, "busca": busca, "minha_vez": minha_vez,
+        "minhas": minhas,
     })
 
 
@@ -230,7 +238,7 @@ def so_administrador(view):
 
 
 def _administravel(request, pk, **filtro):
-    alvo = get_object_or_404(Usuario, pk=pk, **filtro)
+    alvo = get_object_or_404(Usuario, pk=pk, excluido=False, **filtro)
     if not request.user.pode_administrar(alvo):
         raise PermissionDenied
     return alvo
@@ -279,7 +287,9 @@ def usuarios_da(request, pk):
         novo = form.save(commit=False)
         return render(request, "senha_provisoria.html",
                       {"alvo": novo, "senha": _senha_provisoria(novo)})
-    lista = instituicao.usuarios.select_related("instituicao").order_by(
+    lista = instituicao.usuarios.filter(excluido=False).select_related(
+        "instituicao"
+    ).order_by(
         "-is_active", "first_name", "last_name"
     )
     return render(request, "usuarios.html", {
@@ -335,6 +345,25 @@ def alternar_acesso(request, pk):
         estado = "reativado" if alvo.is_active else "desativado"
         messages.success(request, f"Acesso de {alvo.nome} {estado}.")
     return redirect("usuarios_da", alvo.instituicao_id)
+
+
+@require_POST
+@so_administrador
+def excluir_usuario(request, pk):
+    """Só depois de desativado. Apaga de vez quem nunca mexeu em guia; dos outros, o
+    cadastro fica escondido, porque o histórico das guias depende dele."""
+    alvo = _administravel(request, pk, is_active=False)
+    nome, instituicao = alvo.nome, alvo.instituicao_id
+    try:
+        with transaction.atomic():
+            alvo.delete()
+    except ProtectedError:
+        alvo.excluido = True
+        # Libera o login para outra pessoa. O "#" não é aceito em login digitado.
+        alvo.username = f"{alvo.username[:130]}#{alvo.pk}"
+        alvo.save(update_fields=["excluido", "username"])
+    messages.success(request, f"Usuário {nome} excluído.")
+    return redirect("usuarios_da", instituicao)
 
 
 class TrocarSenha(PasswordChangeView):
