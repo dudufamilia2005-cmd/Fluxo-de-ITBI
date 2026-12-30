@@ -5,7 +5,8 @@
   <div>{% if user.mestre %}<a href="{% url 'usuarios' %}">Instituições</a>{% endif %}
     <h1>Usuários</h1>
     <p class="fraco">{{ instituicao.nome }}{% if instituicao.cnpj %}<br>CNPJ {{ instituicao.cnpj }}{% if instituicao.cns %} · CNS {{ instituicao.cns }}{% endif %}{% endif %}</p></div>
-  {% if user.mestre %}<a class="botao" href="{% url 'edita_instituicao' instituicao.pk %}">{% if instituicao.cnpj %}Alterar dados{% else %}Completar dados{% endif %}</a>{% endif %}
+  {% if user.mestre %}<div class="acoes"><a class="botao" href="{% url 'edita_instituicao' instituicao.pk %}">{% if instituicao.cnpj %}Alterar dados{% else %}Completar dados{% endif %}</a>
+    {% if pode_excluir %}<a class="botao vermelho" href="{% url 'excluir_instituicao' instituicao.pk %}">Excluir instituição</a>{% endif %}</div>{% endif %}
 </div>
 <div class="colunas">
 <div data-pesquisa>

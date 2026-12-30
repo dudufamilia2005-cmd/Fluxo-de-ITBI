@@ -1,8 +1,10 @@
 import re
+import time
 from functools import wraps
 
 from django.conf import settings
 from django.contrib import messages
+from django.contrib.auth import logout
 from django.views.decorators.debug import sensitive_post_parameters
 from django.contrib.auth.views import PasswordChangeView
 from django.core.exceptions import PermissionDenied
@@ -12,6 +14,7 @@ from django.db.models import Count, ProtectedError, Q
 from django.http import FileResponse, Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse_lazy
+from django.utils import timezone
 from django.utils.crypto import get_random_string
 from django.views.decorators.csp import csp_override
 from django.views.decorators.http import require_GET, require_POST, require_http_methods
@@ -22,10 +25,10 @@ from . import fluxo, tri7
 from .formatos import milhar
 from .forms import (
     ConexaoTri7Form, CancelamentoForm, ComprovanteForm, CorrecaoForm, DevolucaoForm, GuiaForm,
-    InstituicaoForm, UsuarioForm,
+    InstituicaoForm, PalavraForm, SenhaForm, UsuarioForm,
 )
 from .models import (
-    CAMINHO, EM_ANDAMENTO, NA_PREFEITURA, Anexo, Etapa, Evento, Guia, Instituicao,
+    CAMINHO, EM_ANDAMENTO, NA_PREFEITURA, Anexo, ConexaoTri7, Etapa, Evento, Guia, Instituicao,
     Usuario,
 )
 
@@ -329,7 +332,7 @@ def usuarios(request):
     if not request.user.mestre:
         return redirect("usuarios_da", request.user.instituicao_id)
     return render(request, "instituicoes.html", {
-        "instituicoes": Instituicao.objects.annotate(
+        "instituicoes": Instituicao.objects.filter(excluida=False).annotate(
             ativos=Count("usuarios", filter=Q(usuarios__is_active=True))
         ),
     })
@@ -337,7 +340,7 @@ def usuarios(request):
 
 @so_administrador
 def usuarios_da(request, pk):
-    instituicao = get_object_or_404(Instituicao, pk=pk)
+    instituicao = get_object_or_404(Instituicao, pk=pk, excluida=False)
     if not request.user.administra_em(instituicao):
         raise PermissionDenied
     form = UsuarioForm(request.POST or None, instance=Usuario(instituicao=instituicao))
@@ -352,6 +355,7 @@ def usuarios_da(request, pk):
     )
     return render(request, "usuarios.html", {
         "form": form, "instituicao": instituicao,
+        "pode_excluir": request.user.mestre and not instituicao.do_mestre,
         "usuarios": [(u, request.user.pode_administrar(u)) for u in lista],
     })
 
@@ -371,7 +375,9 @@ def cadastra_instituicao(request, tipo):
 
 @so_mestre
 def edita_instituicao(request, pk):
-    return _edita(request, get_object_or_404(Instituicao, pk=pk), "atualizada")
+    return _edita(
+        request, get_object_or_404(Instituicao, pk=pk, excluida=False), "atualizada"
+    )
 
 
 def _edita(request, instituicao, feito):
@@ -405,6 +411,17 @@ def alternar_acesso(request, pk):
     return redirect("usuarios_da", alvo.instituicao_id)
 
 
+def _exclui_usuario(alvo):
+    try:
+        with transaction.atomic():
+            alvo.delete()
+    except ProtectedError:
+        alvo.excluido, alvo.is_active = True, False
+        # Libera o login para outra pessoa. O "#" não é aceito em login digitado.
+        alvo.username = f"{alvo.username[:130]}#{alvo.pk}"
+        alvo.save(update_fields=["excluido", "is_active", "username"])
+
+
 @require_POST
 @so_administrador
 def excluir_usuario(request, pk):
@@ -412,16 +429,76 @@ def excluir_usuario(request, pk):
     cadastro fica escondido, porque o histórico das guias depende dele."""
     alvo = _administravel(request, pk, is_active=False)
     nome, instituicao = alvo.nome, alvo.instituicao_id
-    try:
-        with transaction.atomic():
-            alvo.delete()
-    except ProtectedError:
-        alvo.excluido = True
-        # Libera o login para outra pessoa. O "#" não é aceito em login digitado.
-        alvo.username = f"{alvo.username[:130]}#{alvo.pk}"
-        alvo.save(update_fields=["excluido", "username"])
+    _exclui_usuario(alvo)
     messages.success(request, f"Usuário {nome} excluído.")
     return redirect("usuarios_da", instituicao)
+
+
+PRAZO_DA_EXCLUSAO = 5 * 60  # segundos entre a senha e a palavra
+
+
+def _a_excluir(request, pk):
+    instituicao = get_object_or_404(Instituicao, pk=pk, excluida=False)
+    if instituicao.do_mestre:
+        raise PermissionDenied
+    guias = Guia.objects.filter(Q(cartorio=instituicao) | Q(destino=instituicao))
+    return instituicao, {
+        "instituicao": instituicao,
+        "usuarios": instituicao.usuarios.filter(excluido=False).count(),
+        "guias": guias.count(),
+        "em_andamento": guias.filter(etapa__in=EM_ANDAMENTO).count(),
+    }
+
+
+@so_mestre
+@sensitive_post_parameters("senha")
+def excluir_instituicao(request, pk):
+    """Primeira confirmação: a senha de quem está excluindo."""
+    instituicao, resumo = _a_excluir(request, pk)
+    form = SenhaForm(request.POST or None, usuario=request.user)
+    if request.method == "POST":
+        if form.is_valid():
+            request.session["exclusao"] = [instituicao.pk, time.time() + PRAZO_DA_EXCLUSAO]
+            return redirect("concluir_exclusao", pk)
+        request.user.refresh_from_db()
+        if request.user.bloqueado_ate and request.user.bloqueado_ate > timezone.now():
+            logout(request)
+            return redirect("entrar")
+    return render(request, "excluir_instituicao.html", resumo | {"form": form})
+
+
+@so_mestre
+def concluir_exclusao(request, pk):
+    """Segunda: a palavra. Sem a senha conferida há pouco, volta para a primeira."""
+    instituicao, resumo = _a_excluir(request, pk)
+    qual, ate = request.session.get("exclusao", (None, 0))
+    if qual != instituicao.pk or time.time() > ate:
+        return redirect("excluir_instituicao", pk)
+    form = PalavraForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        nome = instituicao.nome
+        del request.session["exclusao"]
+        _exclui_instituicao(instituicao)
+        messages.success(request, f"{nome}: instituição excluída.")
+        return redirect("usuarios")
+    return render(request, "excluir_instituicao.html",
+                  resumo | {"form": form, "ultima": True})
+
+
+@transaction.atomic
+def _exclui_instituicao(instituicao):
+    """Apaga de vez se não houver guia. Havendo, esconde: a guia também é da outra
+    ponta, que continua a vê-la. Em nenhum caso sobra acesso nem senha da Tri7."""
+    ConexaoTri7.objects.filter(cartorio=instituicao).delete()
+    for usuario in instituicao.usuarios.filter(excluido=False):
+        _exclui_usuario(usuario)
+    try:
+        with transaction.atomic():
+            instituicao.delete()
+    except ProtectedError:
+        # Solta o CNPJ e o CNS, para poder ser cadastrada de novo um dia.
+        instituicao.excluida, instituicao.cnpj, instituicao.cns = True, None, None
+        instituicao.save()
 
 
 class TrocarSenha(PasswordChangeView):

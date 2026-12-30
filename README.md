@@ -70,6 +70,9 @@ Em **Usuários**, o usuário mestre escolhe a instituição, ou cadastra uma nov
 então vê e cadastra os usuários dela. Os outros administradores vão direto para a
 própria instituição e não enxergam as demais.
 
+O mestre também exclui instituições, com duas confirmações: a senha dele e a palavra
+"Excluir". Os usuários dela perdem o acesso; as guias ficam para a outra ponta.
+
 A senha criada ali é provisória e aparece uma vez; a pessoa escolhe a definitiva no
 primeiro acesso.
 

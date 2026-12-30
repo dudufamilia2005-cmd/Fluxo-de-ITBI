@@ -92,7 +92,9 @@ class GuiaForm(forms.ModelForm):
 
     def __init__(self, *args, **kw):
         super().__init__(*args, **kw)
-        destinos = Instituicao.objects.filter(tipo=Instituicao.Tipo.OUTRO)
+        destinos = Instituicao.objects.filter(
+            tipo=Instituicao.Tipo.OUTRO, excluida=False
+        )
         self.fields["destino"].queryset = destinos
         self.fields["destino"].empty_label = "Selecione"
         # Enquanto só houver uma prefeitura, não há o que perguntar.
@@ -193,6 +195,43 @@ class UsuarioForm(forms.ModelForm):
         help_texts = {"username": ""}
 
 
+def conta_falha(alvo):
+    """Cinco erros seguidos bloqueiam. `alvo` é um queryset com o usuário."""
+    alvo.update(falhas=F("falhas") + 1)
+    alvo.filter(falhas__gte=TENTATIVAS).update(
+        falhas=0, bloqueado_ate=timezone.now() + BLOQUEIO
+    )
+
+
+class SenhaForm(forms.Form):
+    senha = forms.CharField(label="Sua senha", strip=False, widget=forms.PasswordInput(
+        attrs={"autocomplete": "current-password", "autofocus": True}
+    ))
+
+    def __init__(self, *args, usuario, **kw):
+        super().__init__(*args, **kw)
+        self.usuario = usuario
+
+    def clean_senha(self):
+        if not self.usuario.check_password(self.cleaned_data["senha"]):
+            if not settings.DEMO:
+                conta_falha(Usuario.objects.filter(pk=self.usuario.pk))
+            raise forms.ValidationError("Senha incorreta.")
+        return ""
+
+
+class PalavraForm(forms.Form):
+    palavra = forms.CharField(
+        label="Digite a palavra Excluir para concluir",
+        widget=forms.TextInput(attrs={"autocomplete": "off", "autofocus": True}),
+    )
+
+    def clean_palavra(self):
+        if self.cleaned_data["palavra"].casefold() != "excluir":
+            raise forms.ValidationError("Digite exatamente: Excluir")
+        return ""
+
+
 class EntrarForm(AuthenticationForm):
     """Cinco erros seguidos bloqueiam o usuário por quinze minutos.
 
@@ -211,10 +250,7 @@ class EntrarForm(AuthenticationForm):
         try:
             dados = super().clean()
         except forms.ValidationError:
-            alvo.update(falhas=F("falhas") + 1)
-            alvo.filter(falhas__gte=TENTATIVAS).update(
-                falhas=0, bloqueado_ate=timezone.now() + BLOQUEIO
-            )
+            conta_falha(alvo)
             raise
         alvo.update(falhas=0, bloqueado_ate=None)
         return dados

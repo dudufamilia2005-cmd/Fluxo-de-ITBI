@@ -7,6 +7,9 @@ prefeitura. O README explica o caminho da guia e como rodar.
 pelo git. Nada de dado real, PDF de guia ou senha verdadeira em código, teste ou
 exemplo.
 
+**Mais de uma pessoa publica aqui.** Antes de qualquer alteração, e de novo antes do
+push: `git fetch`, ler os commits novos de `origin/main` e trazê-los.
+
 ## Onde mexer
 
 - `guias/fluxo.py`: as regras. Toda mudança de etapa passa por ali, que confere a
@@ -43,6 +46,9 @@ exemplo.
 - As duas primeiras nascem na migração 0006, sem CNPJ nem CNS; o mestre os completa.
 - Excluir usuário: só depois de desativado. Quem nunca mexeu em guia é apagado; dos
   outros o cadastro fica, com `excluido`, porque o histórico das guias aponta para ele.
+- Excluir instituição: só o mestre, com a senha e depois a palavra "Excluir". Sem guia,
+  apaga; com guia, fica `excluida`, porque a guia também é da outra ponta. Os usuários
+  e a conexão da Tri7 saem nos dois casos. A do mestre não se exclui.
 - CNS tem 6 dígitos (`00.000-0`), conforme os Provimentos CN/CNJ 218 e 242/2026. O
   pedido falava em `xx.xxx-xx`. CNPJ aceita letras, como os emitidos desde julho/2026.
 - Não se conferem os dígitos verificadores, só o tamanho.

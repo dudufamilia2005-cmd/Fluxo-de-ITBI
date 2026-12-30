@@ -25,6 +25,9 @@ class Instituicao(models.Model):
         error_messages={"unique": "Já há um cartório com este CNS."},
     )
 
+    # Com guia no nome dela não se apaga: some das telas, e o histórico a guarda.
+    excluida = models.BooleanField("excluída", default=False)
+
     class Meta:
         ordering = ["tipo", "nome"]
 
@@ -34,6 +37,11 @@ class Instituicao(models.Model):
     @property
     def cartorio(self):
         return self.tipo == self.Tipo.CARTORIO
+
+    @property
+    def do_mestre(self):
+        """Excluí-la deixaria o sistema sem ninguém que o administre."""
+        return self.usuarios.filter(administra=Poder.MESTRE).exists()
 
     @classmethod
     def original(cls):

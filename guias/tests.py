@@ -20,7 +20,7 @@ from django.urls import reverse
 from . import fluxo, formatos
 from .armazenamento import SupabaseStorage
 from .demonstracao import tira_exemplos
-from .models import Anexo, Etapa, Guia, Instituicao, Poder, Servico, Usuario
+from .models import Anexo, ConexaoTri7, Etapa, Guia, Instituicao, Poder, Servico, Usuario
 
 SENHA = "senha-de-teste-1"
 Tipo = Instituicao.Tipo
@@ -499,6 +499,105 @@ class Instituicoes(Base):
         })
         self.casa.refresh_from_db()
         self.assertEqual(self.casa.cnpj, "11.222.333/0001-81")
+
+
+class ExcluirInstituicao(Base):
+    def setUp(self):
+        self.senha = reverse("excluir_instituicao", args=[self.outra_casa.pk])
+        self.palavra = reverse("concluir_exclusao", args=[self.outra_casa.pk])
+        self.client.force_login(self.cartorio)
+
+    def existe(self):
+        return Instituicao.objects.filter(pk=self.outra_casa.pk, excluida=False).exists()
+
+    def exclui(self):
+        self.assertRedirects(self.client.post(self.senha, {"senha": SENHA}), self.palavra)
+        r = self.client.post(self.palavra, {"palavra": "Excluir"})
+        self.assertRedirects(r, reverse("usuarios"))
+
+    def test_pede_a_senha_e_depois_a_palavra(self):
+        self.assertContains(self.client.get(self.senha), "Tem certeza que deseja apagar?")
+        r = self.client.post(self.senha, {"senha": "errada"})
+        self.assertContains(r, "Senha incorreta")
+        # Pular direto para a palavra, sem a senha, não adianta.
+        r = self.client.post(self.palavra, {"palavra": "Excluir"})
+        self.assertRedirects(r, self.senha)
+        self.client.post(self.senha, {"senha": SENHA})
+        r = self.client.post(self.palavra, {"palavra": "sim"})
+        self.assertContains(r, "Digite a palavra Excluir")
+        self.assertTrue(self.existe())
+        self.client.post(self.palavra, {"palavra": "Excluir"})
+        self.assertFalse(self.existe())
+
+    def test_a_senha_vale_so_para_aquela_e_por_pouco_tempo(self):
+        self.client.post(self.senha, {"senha": SENHA})
+        outra = reverse("concluir_exclusao", args=[self.morrinhos.pk])
+        self.assertEqual(self.client.post(outra, {"palavra": "Excluir"}).status_code, 302)
+        self.assertTrue(Instituicao.objects.filter(pk=self.morrinhos.pk).exists())
+        sessao = self.client.session
+        sessao["exclusao"] = [self.outra_casa.pk, 1]
+        sessao.save()
+        r = self.client.post(self.palavra, {"palavra": "Excluir"})
+        self.assertRedirects(r, self.senha)
+        self.assertTrue(self.existe())
+
+    def test_sem_guia_apaga_de_vez_com_os_usuarios(self):
+        ConexaoTri7.objects.create(cartorio=self.outra_casa, url="x", credenciais=b"x")
+        self.exclui()
+        self.assertFalse(Instituicao.objects.filter(pk=self.outra_casa.pk).exists())
+        self.assertFalse(Usuario.objects.filter(pk=self.vizinho.pk).exists())
+        self.assertFalse(ConexaoTri7.objects.exists())
+
+    def test_com_guia_some_das_telas_e_a_prefeitura_segue_vendo(self):
+        Instituicao.objects.filter(pk=self.outra_casa.pk).update(cnpj="11.222.333/0001-81")
+        ConexaoTri7.objects.create(cartorio=self.outra_casa, url="x", credenciais=b"x")
+        guia = fluxo.envia(self.vizinho, {
+            "destino": self.morrinhos, "protocolo": "1", "servico": "contrato",
+            "adquirente": "Sicrana", "transmitente": "x", "matricula": "1",
+        }, pdf("g"))
+        self.assertContains(self.client.get(self.senha), "1 está em andamento")
+        self.exclui()
+        self.assertNotContains(self.client.get(reverse("usuarios")), "Outro Cartório<")
+        for nome in ("usuarios_da", "edita_instituicao", "excluir_instituicao"):
+            r = self.client.get(reverse(nome, args=[self.outra_casa.pk]))
+            self.assertEqual(r.status_code, 404)
+        self.vizinho.refresh_from_db()
+        self.assertEqual((self.vizinho.is_active, self.vizinho.excluido), (False, True))
+        self.assertFalse(ConexaoTri7.objects.exists())
+        self.client.force_login(self.prefeitura)
+        r = self.client.get(reverse("guia", args=[guia.pk]))
+        self.assertContains(r, "Outro Cartório")
+        # O CNPJ ficou livre para um novo cadastro.
+        Instituicao.objects.create(tipo=Tipo.CARTORIO, nome="De novo", cnpj="11.222.333/0001-81")
+
+    def test_prefeitura_excluida_nao_recebe_guia_nova(self):
+        nova = Instituicao.objects.create(tipo=Tipo.OUTRO, nome="Antiga", excluida=True)
+        r = self.client.get(reverse("nova"))
+        self.assertNotContains(r, 'name="destino"')
+        self.assertEqual(r.context["form"].destino_unico, self.morrinhos)
+        self.assertNotEqual(nova, self.morrinhos)
+
+    def test_a_do_mestre_nao_se_exclui(self):
+        r = self.client.get(reverse("usuarios_da", args=[self.casa.pk]))
+        self.assertNotContains(r, "Excluir instituição")
+        r = self.client.get(reverse("usuarios_da", args=[self.outra_casa.pk]))
+        self.assertContains(r, "Excluir instituição")
+        for nome in ("excluir_instituicao", "concluir_exclusao"):
+            r = self.client.post(reverse(nome, args=[self.casa.pk]), {"senha": SENHA})
+            self.assertEqual(r.status_code, 403)
+
+    def test_so_o_mestre(self):
+        for quem in (self.vizinho, self.prefeitura, self.comum):
+            self.client.force_login(quem)
+            for url in (self.senha, self.palavra):
+                self.assertEqual(self.client.post(url, {"senha": SENHA}).status_code, 403)
+        self.assertTrue(self.existe())
+
+    def test_cinco_senhas_erradas_derrubam_a_sessao(self):
+        for _ in range(5):
+            r = self.client.post(self.senha, {"senha": "errada"})
+        self.assertRedirects(r, reverse("entrar"))
+        self.assertNotIn("_auth_user_id", self.client.session)
 
 
 class EntreCartorios(Base):

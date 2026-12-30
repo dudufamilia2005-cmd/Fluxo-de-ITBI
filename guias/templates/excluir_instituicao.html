@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block titulo %}Excluir instituição{% endblock %}
+{% block corpo %}
+<form method="post" class="cartao medio">
+  {% csrf_token %}
+  <p class="fraco">Confirmação {% if ultima %}2{% else %}1{% endif %} de 2</p>
+  <h1>{% if ultima %}Última confirmação{% else %}Tem certeza que deseja apagar?{% endif %}</h1>
+  <p><strong>{{ instituicao.nome }}</strong></p>
+  <ul>
+    <li>{% if usuarios %}{{ usuarios }} usuário{{ usuarios|pluralize }} perde{{ usuarios|pluralize:",m" }} o acesso na hora.{% else %}Não há usuários cadastrados.{% endif %}</li>
+    {% if guias %}<li>{{ guias }} guia{{ guias|pluralize }} continua{{ guias|pluralize:",m" }} guardada{{ guias|pluralize }} com o histórico, e a outra instituição segue vendo.</li>{% endif %}
+    {% if em_andamento %}<li class="erro">{{ em_andamento }} {{ em_andamento|pluralize:"está,estão" }} em andamento e não {{ em_andamento|pluralize:"poderá,poderão" }} mais seguir o fluxo normal.</li>{% endif %}
+    <li>Não dá para desfazer.</li>
+  </ul>
+  {% for campo in form %}{% include "_campo.html" %}{% endfor %}
+  <div class="acoes"><button class="vermelho">{% if ultima %}Excluir instituição{% else %}Continuar{% endif %}</button>
+    <a href="{% url 'usuarios_da' instituicao.pk %}">Desistir</a></div>
+</form>
+{% endblock %}
