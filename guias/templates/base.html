@@ -16,6 +16,9 @@
     {% if not user.trocar_senha %}
     <a href="{% url 'lista' %}">Guias</a>
     {% if user.administra %}<a href="{% url 'usuarios' %}">Usuários</a>{% endif %}
+    {% if user.do_cartorio and user.administra and not demonstracao %}
+    <a href="{% url 'conexao' %}">Conexão</a>
+    {% endif %}
     <a href="{% url 'trocar_senha' %}">Senha</a>
     {% endif %}
     <span class="quem">{{ user.nome }}</span>

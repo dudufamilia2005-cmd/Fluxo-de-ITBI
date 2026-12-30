@@ -206,3 +206,10 @@ class Evento(models.Model):
 
     class Meta:
         ordering = ["-quando", "-pk"]
+
+
+class ConexaoTri7(models.Model):
+    cartorio = models.OneToOneField(Instituicao, on_delete=models.CASCADE)
+    url = models.URLField()
+    credenciais = models.BinaryField()
+    atualizada = models.DateTimeField(auto_now=True)

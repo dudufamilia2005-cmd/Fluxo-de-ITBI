@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block titulo %}Conexão com a Tri7{% endblock %}
+{% block corpo %}
+<section class="cartao medio">
+  <h1>Conexão com a Tri7</h1>
+  <p class="fraco">{{ user.instituicao }}</p>
+  {% if atual %}
+    <p class="aviso success">Conexão salva em {{ atual.atualizada|date:"d/m/Y H:i" }}.</p>
+    <p>{{ atual.url }}</p>
+    <div class="acoes">
+      <a class="botao principal" href="{% url 'nova' %}">Enviar guia</a>
+      <form method="post" data-confirma="Remover as credenciais da Tri7 e desativar a busca para todo o cartório?">
+        {% csrf_token %}
+        <input type="hidden" name="acao" value="desconectar">
+        <button>Desconectar</button>
+      </form>
+    </div>
+    <details{% if form.errors %} open{% endif %}>
+      <summary>Alterar conexão</summary>
+      <p>A conexão atual será mantida até a autenticação dos novos dados.</p>
+  {% else %}
+    <p>Informe as credenciais da API v2 fornecidas pela Tri7. Após a autenticação, a equipe deste cartório poderá buscar protocolos ao enviar uma guia.</p>
+  {% endif %}
+  <form method="post">
+    {% csrf_token %}
+    {% for erro in form.non_field_errors %}<p class="aviso error" role="alert">{{ erro }}</p>{% endfor %}
+    {% for campo in form %}{% include "_campo.html" %}{% endfor %}
+    <div class="acoes">
+      <button class="principal">Testar e conectar</button>
+      <a href="{% url 'lista' %}">Voltar</a>
+    </div>
+  </form>
+  {% if atual %}</details>{% endif %}
+</section>
+{% endblock %}

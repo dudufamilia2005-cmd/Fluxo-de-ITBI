@@ -1,22 +1,27 @@
+import re
 from functools import wraps
 
+from django.conf import settings
 from django.contrib import messages
+from django.views.decorators.debug import sensitive_post_parameters
 from django.contrib.auth.views import PasswordChangeView
 from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
 from django.db import transaction
 from django.db.models import Count, ProtectedError, Q
-from django.http import FileResponse, Http404
+from django.http import FileResponse, Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse_lazy
 from django.utils.crypto import get_random_string
 from django.views.decorators.csp import csp_override
-from django.views.decorators.http import require_GET, require_POST
+from django.views.decorators.http import require_GET, require_POST, require_http_methods
 
-from . import fluxo
+from django.views.decorators.cache import never_cache
+
+from . import fluxo, tri7
 from .formatos import milhar
 from .forms import (
-    CancelamentoForm, ComprovanteForm, CorrecaoForm, DevolucaoForm, GuiaForm,
+    ConexaoTri7Form, CancelamentoForm, ComprovanteForm, CorrecaoForm, DevolucaoForm, GuiaForm,
     InstituicaoForm, UsuarioForm,
 )
 from .models import (
@@ -97,7 +102,31 @@ def nova(request):
         guia = fluxo.envia(request.user, form.dados(), form.cleaned_data["arquivo"])
         messages.success(request, f"{guia}: guia enviada à prefeitura.")
         return redirect("guia", guia.pk)
-    return render(request, "nova.html", {"form": form})
+    return render(request, "nova.html", {"form": form, "tri7": tri7.conexao(request.user) is not None})
+
+
+@never_cache
+@require_POST
+def protocolo(request):
+    config = tri7.conexao(request.user)
+    if not config:
+        raise PermissionDenied
+
+    def numero(campo):
+        valor = request.POST.get(campo, "").strip()
+        if len(valor) > 30 or not re.fullmatch(r"[0-9]+|[0-9]{1,3}(?:[.][0-9]{3})+", valor):
+            return None
+        n = int(valor.replace(".", ""))
+        return n if 0 < n <= 9007199254740991 else None
+
+    n = numero("protocolo")
+    escolha = numero("matricula")
+    if not n or (request.POST.get("matricula") and not escolha):
+        return JsonResponse({"erro": "Informe um número válido."}, status=400)
+    try:
+        return JsonResponse(tri7.consultar(config, n, escolha))
+    except tri7.ErroTri7 as erro:
+        return JsonResponse({"erro": str(erro)}, status=erro.status)
 
 
 def _mostra(request, guia, status=200, **forms):
@@ -235,6 +264,35 @@ def so_administrador(view):
         return view(request, *args, **kw)
 
     return confere
+
+
+@so_administrador
+@never_cache
+@sensitive_post_parameters("segredo", "cliente")
+@require_http_methods(["GET", "POST"])
+def conexao(request):
+    if settings.DEMO or not request.user.do_cartorio:
+        raise PermissionDenied
+    atual = tri7.conexao(request.user)
+    form = ConexaoTri7Form(
+        request.POST if request.method == "POST" else None,
+        initial={"url": atual.url if atual else ""},
+    )
+    if request.method == "POST":
+        if request.POST.get("acao") == "desconectar":
+            if atual:
+                atual.delete()
+            messages.success(request, "Tri7 desconectada. Credenciais removidas.")
+            return redirect("conexao")
+        if form.is_valid():
+            try:
+                tri7.conectar(request.user.instituicao_id, **form.cleaned_data)
+            except tri7.ErroTri7 as erro:
+                form.add_error(None, str(erro))
+            else:
+                messages.success(request, "Autenticação concluída. A busca já está disponível para o cartório.")
+                return redirect("conexao")
+    return render(request, "conexao.html", {"form": form, "atual": atual})
 
 
 def _administravel(request, pk, **filtro):

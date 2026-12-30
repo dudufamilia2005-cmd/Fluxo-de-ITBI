@@ -84,3 +84,19 @@ Local, sem os dados fictícios, o usuário mestre nasce por comando:
 ```
 .venv\Scripts\python.exe manage.py test
 ```
+
+## Consulta de protocolos na Tri7 v2
+
+Na tela de envio, digite o protocolo do Livro 1 e use **Buscar na Tri7** ou Enter.
+Selecione a matrícula quando houver várias. Confira as partes e o serviço antes de enviar.
+O valor declarado e o PDF são manuais. A consulta não grava a guia.
+
+No primeiro uso, um administrador do cartório abre **Conexão**, informa o endereço
+HTTPS da API v2, Client ID e Client Secret e escolhe **Testar e conectar**. Use o
+endereço base fornecido pela Tri7, sem o caminho /v1. A autenticação valida a conta.
+A consulta ao Livro 1 também depende das permissões concedidas pela Tri7.
+
+A conexão vale para todos os usuários desse cartório. Para trocar a conta, abra
+**Alterar conexão**. **Desconectar** apaga as credenciais. A demonstração não usa a API.
+As credenciais ficam criptografadas no banco com chave derivada da SECRET_KEY do
+Django. Ao trocar essa chave, reconecte a conta. A aplicação não lê o .env do Sync.

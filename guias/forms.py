@@ -218,3 +218,19 @@ class EntrarForm(AuthenticationForm):
             raise
         alvo.update(falhas=0, bloqueado_ate=None)
         return dados
+
+
+class ConexaoTri7Form(forms.Form):
+    url = forms.RegexField(
+        label="Endereço da API v2", max_length=200,
+        regex=r"\Ahttps://[a-z0-9][a-z0-9-]*-v2-api\.tri7-gsti\.com\.br/?\Z",
+        widget=forms.URLInput(attrs={"placeholder": "https://seu-cartorio-v2-api.tri7-gsti.com.br"}),
+        error_messages={"invalid": "Use o endereço HTTPS da Tri7 v2, sem o caminho da consulta."},
+    )
+    cliente = forms.CharField(label="Client ID", max_length=256,
+                              widget=forms.TextInput(attrs={"autocomplete": "off"}))
+    segredo = forms.CharField(label="Client Secret", max_length=512, strip=False,
+                              widget=forms.PasswordInput(attrs={"autocomplete": "new-password"}))
+
+    def clean_url(self):
+        return self.cleaned_data["url"].rstrip("/")

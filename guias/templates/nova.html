@@ -4,11 +4,32 @@
 <form method="post" enctype="multipart/form-data" class="cartao medio">
   {% csrf_token %}
   <h1>Enviar guia à prefeitura</h1>
+  {% if not tri7 and not demonstracao %}
+  <p class="aviso">{% if user.administra %}<a href="{% url 'conexao' %}">Conectar à Tri7</a> para buscar dados pelo protocolo.{% else %}Para buscar pelo protocolo, peça ao administrador do cartório que conecte a Tri7.{% endif %} Você pode preencher a guia manualmente.</p>
+  {% endif %}
   {% if form.destino %}{% include "_campo.html" with campo=form.destino %}{% endif %}
   <div class="dupla">
+    {% if tri7 %}
+    <div class="campo">
+      <label for="{{ form.protocolo.id_for_label }}">{{ form.protocolo.label }}</label>
+      <div class="busca-protocolo">
+        {{ form.protocolo }}
+        <button type="button" data-tri7="{% url 'protocolo' %}">Buscar na Tri7</button>
+      </div>
+      {% for e in form.protocolo.errors %}<p class="erro">{{ e }}</p>{% endfor %}
+    </div>
+    {% else %}
     {% include "_campo.html" with campo=form.protocolo %}
+    {% endif %}
     {% include "_campo.html" with campo=form.servico %}
   </div>
+  {% if tri7 %}
+  <div id="retorno-tri7" role="status"></div>
+  <div id="escolha-tri7" class="campo" hidden>
+    <label for="matricula-tri7">Matrícula do protocolo</label>
+    <select id="matricula-tri7"></select>
+  </div>
+  {% endif %}
   {% include "_campo.html" with campo=form.arquivo %}
   {% include "_campo.html" with campo=form.adquirente %}
   {% include "_campo.html" with campo=form.transmitente %}

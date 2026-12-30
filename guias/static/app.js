@@ -137,3 +137,102 @@ document.querySelectorAll("[data-filtra]").forEach((campo) => {
   });
   filtra(); // o navegador pode devolver o texto ao voltar para a página
 });
+
+document.querySelectorAll("[data-tri7]").forEach((botao) => {
+  const campos = botao.form.elements;
+  const retorno = document.getElementById("retorno-tri7");
+  const escolha = document.getElementById("escolha-tri7");
+  const seletor = document.getElementById("matricula-tri7");
+  const importados = new Map();
+  let consulta;
+
+  function avisar(texto, erro = false) {
+    retorno.className = texto ? (erro ? "aviso error" : "aviso") : "";
+    retorno.textContent = texto;
+  }
+
+  function limpar() {
+    consulta?.abort();
+    botao.disabled = seletor.disabled = false;
+    for (const [nome, valor] of importados) {
+      if (campos[nome].value === valor) campos[nome].value = "";
+    }
+    importados.clear();
+    avisar("");
+  }
+
+  async function buscar(matricula = "") {
+    limpar();
+    if (!matricula) escolha.hidden = true;
+    const protocolo = campos.protocolo.value;
+    if (!protocolo) {
+      avisar("Informe o número do protocolo.", true);
+      campos.protocolo.focus();
+      return;
+    }
+    consulta = new AbortController();
+    const { signal } = consulta;
+    botao.disabled = seletor.disabled = true;
+    avisar("Consultando a Tri7…");
+    try {
+      const resposta = await fetch(botao.dataset.tri7, {
+        method: "POST", signal,
+        body: new URLSearchParams({ protocolo, matricula,
+          csrfmiddlewaretoken: campos.csrfmiddlewaretoken.value }),
+      });
+      const dados = await resposta.json();
+      if (signal.aborted) return;
+      if (!resposta.ok) {
+        avisar(dados.erro || "Não foi possível consultar a Tri7.", true);
+        return;
+      }
+      if (dados.matriculas) {
+        seletor.replaceChildren(new Option("Selecione", ""),
+          ...dados.matriculas.map((n) => new Option(n, n)));
+        escolha.hidden = false;
+        avisar("Escolha a matrícula para buscar os dados do imóvel.");
+        return;
+      }
+      const atual = campos.matricula.value.replaceAll(".", "");
+      if (atual && atual !== dados.campos.matricula?.replaceAll(".", "")) {
+        avisar("A matrícula digitada não foi confirmada. Confira ou limpe o campo e busque novamente.", true);
+        return;
+      }
+      let preservou = false;
+      for (const [nome, valor] of Object.entries(dados.campos)) {
+        if (campos[nome].value) {
+          preservou ||= campos[nome].value !== valor;
+          continue;
+        }
+        campos[nome].value = valor;
+        importados.set(nome, valor);
+      }
+      avisar(["Confira os dados antes de enviar.", dados.aviso,
+        preservou ? "Os campos já preenchidos foram mantidos." : ""].filter(Boolean).join(" "));
+    } catch {
+      if (!signal.aborted) avisar("Falha na consulta. Confira sua sessão ou preencha manualmente.", true);
+    } finally {
+      if (!signal.aborted) botao.disabled = seletor.disabled = false;
+    }
+  }
+
+  botao.addEventListener("click", () => buscar());
+  campos.protocolo.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      if (!botao.disabled) buscar();
+    }
+  });
+  campos.protocolo.addEventListener("input", () => {
+    limpar();
+    escolha.hidden = true;
+  });
+  campos.matricula.addEventListener("input", () => {
+    if (!importados.size) return;
+    importados.delete("matricula");
+    limpar();
+    escolha.hidden = true;
+    avisar("Matrícula alterada. Busque novamente ou complete os dados manualmente.");
+  });
+  seletor.addEventListener("change", () => seletor.value ? buscar(seletor.value) : limpar());
+});

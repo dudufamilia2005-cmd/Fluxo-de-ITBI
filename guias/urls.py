@@ -5,7 +5,9 @@ from . import views
 from .forms import EntrarForm
 
 urlpatterns = [
+    path("conexao/", views.conexao, name="conexao"),
     path("", views.lista, name="lista"),
+    path("guias/nova/protocolo/", views.protocolo, name="protocolo"),
     path("guias/nova/", views.nova, name="nova"),
     path("guias/<int:pk>/", views.guia, name="guia"),
     path("guias/<int:pk>/receber/", views.receber, name="receber"),

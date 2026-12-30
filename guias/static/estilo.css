@@ -133,3 +133,9 @@ details[open] summary { margin-bottom: 10px; }
   .caminho li { font-size: 0; }
   .caminho .atual { font-size: 12px; }
 }
+
+.busca-protocolo { display: flex; gap: 8px; }
+.busca-protocolo input { min-width: 0; }
+.busca-protocolo button { color: var(--destaque); }
+.busca-protocolo button:disabled { opacity: .65; cursor: wait; }
+#retorno-tri7:not(:empty) { margin-bottom: 14px; }
