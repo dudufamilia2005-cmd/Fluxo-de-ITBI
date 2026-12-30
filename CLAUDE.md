@@ -38,8 +38,11 @@ push: `git fetch`, ler os commits novos de `origin/main` e trazê-los.
 - Há mais de um cartório. Todo usuário é de uma `Instituicao`, e o tipo dela diz o
   lado: "Cartórios" enviam e concluem; "Outros" (a prefeitura) recebem e avaliam.
 - O usuário mestre administra os usuários de todas e cadastra instituições. Os demais
-  administradores só alcançam a própria. Ninguém vira mestre pela tela, nem mexe nele
+  administradores só alcançam a própria. Quem não é mestre não mexe em um
   (`Usuario.pode_administrar`); sem isso, redefinir a senha dele seria promoção.
+- Pode haver vários mestres, todos do cartório original: um mestre nomeia e tira os
+  colegas da própria instituição (`nomeia_mestres`; decisão da serventia, 30/12/2026,
+  "pelo menos agora no início"). Ninguém tira a si mesmo, para sempre sobrar um.
 - A guia tem `cartorio` e `destino`, e só essas duas instituições a veem. O mestre não
   é exceção: administra usuários, não lê a guia de outro cartório.
 - O destino só aparece no formulário quando há mais de uma instituição em "Outros".

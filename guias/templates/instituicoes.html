@@ -18,4 +18,28 @@
     <a class="botao" href="{% url 'nova_instituicao' %}">Cadastrar nova instituição</a>
   </div>
 </section>
+<section class="cartao" id="mestres">
+  <div class="cabeca">
+    <h2>Usuários Mestre</h2>
+    {% if candidatos is None %}<a class="botao" href="?nomear=1#mestres">Nomear usuários mestre</a>{% endif %}
+  </div>
+  {% if candidatos is None %}
+  <ul class="documentos">
+    {% for m in mestres %}
+    <li>{{ m.nome }}{% if m == user %} (você){% endif %}<small>{{ m.username }}{% if not m.is_active %} · desativado{% endif %}</small></li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="fraco">{{ user.instituicao }}. O usuário mestre administra os usuários de todas as instituições, e pode cadastrá-las e excluí-las.</p>
+  <form method="post" action="{% url 'nomeia_mestres' %}">
+    {% csrf_token %}
+    {% for u in candidatos %}
+    <label class="marcar"><input type="checkbox" name="mestre" value="{{ u.pk }}"{% if u.mestre %} checked{% endif %}{% if u == user %} disabled{% endif %}>
+      <span class="pessoa">{{ u.nome }}{% if u == user %} (você){% endif %}<small>{{ u.username }}{% if not u.is_active %} · desativado{% endif %}</small></span></label>
+    {% endfor %}
+    <div class="acoes"><button class="principal">Salvar</button>
+      <a href="{% url 'usuarios' %}">Desistir</a></div>
+  </form>
+  {% endif %}
+</section>
 {% endblock %}

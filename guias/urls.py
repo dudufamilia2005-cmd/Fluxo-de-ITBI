@@ -19,6 +19,7 @@ urlpatterns = [
     path("guias/<int:pk>/cancelar/", views.cancelar, name="cancelar"),
     path("anexos/<int:pk>/", views.anexo, name="anexo"),
     path("usuarios/", views.usuarios, name="usuarios"),
+    path("usuarios/mestres/", views.nomeia_mestres, name="nomeia_mestres"),
     path("instituicoes/nova/", views.nova_instituicao, name="nova_instituicao"),
     path("instituicoes/nova/<str:tipo>/", views.cadastra_instituicao,
          name="cadastra_instituicao"),

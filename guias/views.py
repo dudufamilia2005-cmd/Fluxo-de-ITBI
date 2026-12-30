@@ -29,7 +29,7 @@ from .forms import (
 )
 from .models import (
     CAMINHO, EM_ANDAMENTO, NA_PREFEITURA, Anexo, ConexaoTri7, Etapa, Evento, Guia, Instituicao,
-    Usuario,
+    Poder, Usuario,
 )
 
 
@@ -335,7 +335,49 @@ def usuarios(request):
         "instituicoes": Instituicao.objects.filter(excluida=False).annotate(
             ativos=Count("usuarios", filter=Q(usuarios__is_active=True))
         ),
+        "mestres": Usuario.objects.filter(
+            administra=Poder.MESTRE, excluido=False
+        ).order_by("first_name", "last_name"),
+        "candidatos": _candidatos(request.user) if "nomear" in request.GET else None,
     })
+
+
+def _candidatos(mestre):
+    """Só os colegas de instituição. O mestre desativado entra, para se poder tirá-lo."""
+    return Usuario.objects.filter(
+        Q(is_active=True) | Q(administra=Poder.MESTRE),
+        instituicao=mestre.instituicao_id, excluido=False,
+    ).order_by("first_name", "last_name")
+
+
+@require_POST
+@so_mestre
+@transaction.atomic
+def nomeia_mestres(request):
+    """Marca e desmarca. Ninguém tira a si mesmo, e por isso sempre sobra um."""
+    marcados = request.POST.getlist("mestre")
+    candidatos = list(_candidatos(request.user).select_for_update())
+    # Dois tirando um ao outro ao mesmo tempo: o segundo já não é mestre aqui.
+    if not any(u == request.user and u.mestre for u in candidatos):
+        raise PermissionDenied
+    entram, saem = [], []
+    for u in candidatos:
+        if u == request.user or u.mestre == (str(u.pk) in marcados):
+            continue
+        if u.mestre:
+            u.administra, u.poder_anterior = u.poder_anterior, Poder.NENHUM
+            saem.append(u.nome)
+        else:
+            u.administra, u.poder_anterior = Poder.MESTRE, u.administra
+            entram.append(u.nome)
+        u.save(update_fields=["administra", "poder_anterior"])
+    if entram:
+        messages.success(request, f"Agora é usuário mestre: {', '.join(entram)}.")
+    if saem:
+        messages.success(request, f"Deixou de ser usuário mestre: {', '.join(saem)}.")
+    if not entram and not saem:
+        messages.info(request, "Nada mudou nos usuários mestre.")
+    return redirect("usuarios")
 
 
 @so_administrador

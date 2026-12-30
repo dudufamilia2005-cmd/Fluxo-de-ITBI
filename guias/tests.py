@@ -501,6 +501,55 @@ class Instituicoes(Base):
         self.assertEqual(self.casa.cnpj, "11.222.333/0001-81")
 
 
+class NomearMestres(Base):
+    def setUp(self):
+        self.tela, self.salva = reverse("usuarios"), reverse("nomeia_mestres")
+        self.client.force_login(self.cartorio)
+
+    def poder(self, usuario):
+        return Usuario.objects.get(pk=usuario.pk).administra
+
+    def test_quadro_mostra_os_mestres_e_a_lista_so_ao_nomear(self):
+        r = self.client.get(self.tela)
+        self.assertContains(r, "Usuários Mestre")
+        self.assertNotContains(r, 'name="mestre"')
+        r = self.client.get(self.tela, {"nomear": 1})
+        self.assertEqual(set(r.context["candidatos"]), {self.cartorio, self.comum})
+
+    def test_nomeia_e_o_novo_pode_tirar_quem_o_nomeou(self):
+        self.client.post(self.salva, {"mestre": [self.comum.pk]})
+        self.assertEqual(self.poder(self.comum), Poder.MESTRE)
+        self.assertEqual(self.poder(self.cartorio), Poder.MESTRE)
+        self.client.force_login(self.comum)
+        self.assertContains(self.client.get(self.tela), "Usuários Mestre")
+        self.client.post(self.salva, {})
+        self.assertEqual(self.poder(self.cartorio), Poder.NENHUM)
+        self.assertEqual(self.poder(self.comum), Poder.MESTRE)  # a si mesmo, ninguém tira
+        self.client.force_login(self.cartorio)
+        self.assertEqual(self.client.post(self.salva, {}).status_code, 403)
+
+    def test_quem_sai_volta_a_ser_o_que_era(self):
+        Usuario.objects.filter(pk=self.comum.pk).update(administra=Poder.PROPRIA)
+        self.client.post(self.salva, {"mestre": [self.comum.pk]})
+        self.client.post(self.salva, {})
+        self.assertEqual(self.poder(self.comum), Poder.PROPRIA)
+
+    def test_so_colegas_com_acesso(self):
+        Usuario.objects.filter(pk=self.comum.pk).update(is_active=False)
+        alvos = [self.comum, self.vizinho, self.prefeitura]
+        self.client.post(self.salva, {"mestre": [u.pk for u in alvos] + ["x"]})
+        self.assertNotIn(Poder.MESTRE, map(self.poder, alvos))
+
+    def test_so_mestre_ve_e_nomeia(self):
+        for quem in (self.comum, self.vizinho, self.prefeitura):
+            self.client.force_login(quem)
+            r = self.client.get(self.tela, {"nomear": 1}, follow=True)
+            self.assertNotContains(r, "Usuários Mestre", status_code=r.status_code)
+            r = self.client.post(self.salva, {"mestre": [quem.pk]})
+            self.assertEqual(r.status_code, 403)
+            self.assertNotEqual(self.poder(quem), Poder.MESTRE)
+
+
 class ExcluirInstituicao(Base):
     def setUp(self):
         self.senha = reverse("excluir_instituicao", args=[self.outra_casa.pk])

@@ -52,7 +52,7 @@ class Instituicao(models.Model):
 class Poder(models.TextChoices):
     NENHUM = "", "Não administra usuários"
     PROPRIA = "propria", "Pode administrar os usuários desta instituição"
-    # Não se concede na tela: nasce por comando, na publicação ou na semente.
+    # O primeiro nasce por comando; os outros, nomeados por ele (views.nomeia_mestres).
     MESTRE = "mestre", "Usuário mestre"
 
 
@@ -63,6 +63,8 @@ class Usuario(AbstractUser):
     administra = models.CharField(
         "poderes", max_length=10, choices=Poder, default=Poder.NENHUM, blank=True
     )
+    # Para quem deixa de ser mestre voltar a ser o que era.
+    poder_anterior = models.CharField(max_length=10, choices=Poder, default="", blank=True)
     # Quem já mexeu em guia não se apaga: some das telas, e o histórico guarda o nome.
     excluido = models.BooleanField("excluído", default=False)
     trocar_senha = models.BooleanField(default=True)
