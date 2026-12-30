@@ -16,7 +16,7 @@ if (lista) {
 
 // Dois cliques em "Enviar" não podem virar duas guias.
 document.addEventListener("submit", (e) => {
-  if (e.target.method !== "post") return;
+  if (e.defaultPrevented || e.target.method !== "post") return;
   if (e.target.dataset.confirma && !confirm(e.target.dataset.confirma)) {
     e.preventDefault();
     return;
@@ -145,6 +145,67 @@ document.querySelectorAll("[data-tri7]").forEach((botao) => {
   const seletor = document.getElementById("matricula-tri7");
   const importados = new Map();
   let consulta;
+  const conectar = document.getElementById("conectar-tri7");
+  let acesso = null;
+  if (conectar) {
+    const painel = document.getElementById("tri7-temporaria");
+    const estado = document.getElementById("estado-tri7");
+    const aviso = document.getElementById("aviso-conexao");
+    const sair = document.getElementById("desconectar-tri7");
+    const enviar = conectar.querySelector("button");
+    let tentativa;
+
+    function desconectar() {
+      tentativa?.abort();
+      acesso = null;
+      limpar();
+      escolha.hidden = true;
+      conectar.reset();
+      conectar.hidden = enviar.disabled = false;
+      sair.hidden = true;
+      estado.textContent = "Desconectada";
+      aviso.textContent = "";
+    }
+    conectar.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (enviar.disabled) return;
+      tentativa = new AbortController();
+      const { signal } = tentativa;
+      enviar.disabled = true;
+      aviso.textContent = "Autenticando…";
+      try {
+        const body = new URLSearchParams(new FormData(conectar));
+        conectar.elements.segredo.value = "";
+        const resposta = await fetch(conectar.action, {
+          method: "POST", body, signal, cache: "no-store", redirect: "error",
+        });
+        const dados = await resposta.json();
+        if (signal.aborted) return;
+        if (!resposta.ok || !dados.token) {
+          aviso.textContent = dados.erro || "Não foi possível conectar.";
+          return;
+        }
+        acesso = { url: dados.url, token: dados.token };
+        conectar.reset();
+        conectar.hidden = true;
+        sair.hidden = false;
+        estado.textContent = "Conectada";
+        aviso.textContent = "Informe o protocolo abaixo para buscar os dados.";
+        campos.protocolo.focus();
+      } catch {
+        if (!signal.aborted) aviso.textContent = "Falha na conexão. Verifique sua sessão e tente novamente.";
+      } finally {
+        enviar.disabled = false;
+      }
+    });
+    sair.addEventListener("click", desconectar);
+    window.addEventListener("pagehide", desconectar);
+    document.querySelector("nav a[href='" + conectar.getAttribute("action") + "']")?.addEventListener("click", (e) => {
+      e.preventDefault();
+      painel.open = true;
+      painel.scrollIntoView();
+    });
+  }
 
   function avisar(texto, erro = false) {
     retorno.className = texto ? (erro ? "aviso error" : "aviso") : "";
@@ -162,6 +223,11 @@ document.querySelectorAll("[data-tri7]").forEach((botao) => {
   }
 
   async function buscar(matricula = "") {
+    if (conectar && !acesso) {
+      document.getElementById("tri7-temporaria").open = true;
+      conectar.elements.url.focus();
+      return;
+    }
     limpar();
     if (!matricula) escolha.hidden = true;
     const protocolo = campos.protocolo.value;
@@ -177,7 +243,7 @@ document.querySelectorAll("[data-tri7]").forEach((botao) => {
     try {
       const resposta = await fetch(botao.dataset.tri7, {
         method: "POST", signal,
-        body: new URLSearchParams({ protocolo, matricula,
+        body: new URLSearchParams({ ...acesso, protocolo, matricula,
           csrfmiddlewaretoken: campos.csrfmiddlewaretoken.value }),
       });
       const dados = await resposta.json();

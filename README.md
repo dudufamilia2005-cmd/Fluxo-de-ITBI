@@ -103,6 +103,9 @@ endereço base fornecido pela Tri7, sem o caminho /v1. A autenticação valida a
 A consulta ao Livro 1 também depende das permissões concedidas pela Tri7.
 
 A conexão vale para todos os usuários desse cartório. Para trocar a conta, abra
-**Alterar conexão**. **Desconectar** apaga as credenciais. A demonstração não usa a API.
+**Alterar conexão**. **Desconectar** apaga as credenciais. Na demonstração, o menu **Conexão** abre a tela de envio para qualquer usuário
+do cartório. A autenticação usa o segredo uma vez e mantém só o token de acesso
+na memória da página até desconectar, sair ou recarregar. A busca consulta a API
+real. Use protocolos de teste, pois guias enviadas na demonstração são compartilhadas.
 As credenciais ficam criptografadas no banco com chave derivada da SECRET_KEY do
 Django. Ao trocar essa chave, reconecte a conta. A aplicação não lê o .env do Sync.

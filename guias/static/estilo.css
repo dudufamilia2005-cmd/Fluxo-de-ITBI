@@ -54,6 +54,7 @@ input:not([type=checkbox]):not([type=hidden]), select, textarea { width: 100%; f
 .erro { color: var(--erro); font-size: 13px; margin: 4px 0 0; }
 
 button, .botao { display: inline-block; font: inherit; font-weight: 500; padding: 8px 14px; border-radius: 8px; border: 1px solid var(--borda-forte); background: var(--superficie); color: var(--texto); cursor: pointer; text-decoration: none; white-space: nowrap; }
+button[hidden] { display: none; }
 button:hover, .botao:hover { border-color: var(--destaque); }
 .principal { background: var(--destaque); border-color: var(--destaque); color: var(--sobre); }
 .vermelho { color: var(--erro); border-color: var(--erro); }

@@ -66,14 +66,16 @@ def resposta(r):
 
 
 @contextmanager
-def autenticado(base, auth):
+def autenticado(base, auth=None, *, token=None):
     try:
         with httpx2.Client(base_url=base, timeout=10, follow_redirects=False) as cliente:
-            token = resposta(cliente.post("/v1/auth/token", auth=auth,
-                                          data={"grant_type": "client_credentials"}))
-            if not token.get("access_token"):
+            if auth is not None:
+                dados = resposta(cliente.post("/v1/auth/token", auth=auth,
+                                              data={"grant_type": "client_credentials"}))
+                token = dados.get("access_token")
+            if not token:
                 raise ErroTri7()
-            cliente.headers["Authorization"] = "Bearer " + token["access_token"]
+            cliente.headers["Authorization"] = "Bearer " + token
 
             yield cliente
     except (httpx2.HTTPError, OSError) as erro:
@@ -83,7 +85,11 @@ def autenticado(base, auth):
 
 
 def consultar(config, numero, escolha):
-    with autenticado(config.url, credenciais(config)) as cliente:
+    return consultar_api(numero, escolha, config.url, auth=credenciais(config))
+
+
+def consultar_api(numero, escolha, url, **acesso):
+    with autenticado(url, **acesso) as cliente:
         def buscar(caminho):
             r = cliente.get("/v1/cartorio/imoveis/" + caminho)
             if r.status_code == 404:
@@ -91,6 +97,7 @@ def consultar(config, numero, escolha):
             return resposta(r)
 
         return extrair(buscar, numero, escolha)
+
 
 def negocio(nome):
     nome = slugify(nome)

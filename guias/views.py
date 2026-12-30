@@ -24,7 +24,7 @@ from django.views.decorators.cache import never_cache
 from . import fluxo, tri7
 from .formatos import milhar
 from .forms import (
-    ConexaoTri7Form, CancelamentoForm, ComprovanteForm, CorrecaoForm, DevolucaoForm, GuiaForm,
+    ConexaoTri7Form, ConsultaTemporariaForm, CancelamentoForm, ComprovanteForm, CorrecaoForm, DevolucaoForm, GuiaForm,
     InstituicaoForm, PalavraForm, SenhaForm, UsuarioForm,
 )
 from .models import (
@@ -97,7 +97,7 @@ def lista(request):
     })
 
 
-def nova(request):
+def nova(request, abrir_conexao=False):
     if not request.user.do_cartorio:
         raise PermissionDenied
     form = GuiaForm(request.POST or None, request.FILES or None)
@@ -105,15 +105,27 @@ def nova(request):
         guia = fluxo.envia(request.user, form.dados(), form.cleaned_data["arquivo"])
         messages.success(request, f"{guia}: guia enviada à prefeitura.")
         return redirect("guia", guia.pk)
-    return render(request, "nova.html", {"form": form, "tri7": tri7.conexao(request.user) is not None})
+    return render(request, "nova.html", {
+        "form": form, "tri7": settings.DEMO or tri7.conexao(request.user) is not None,
+        "temporaria": ConexaoTri7Form() if settings.DEMO else None,
+        "abrir_conexao": abrir_conexao,
+    })
 
 
 @never_cache
+@sensitive_post_parameters("token")
 @require_POST
 def protocolo(request):
-    config = tri7.conexao(request.user)
-    if not config:
+    if not request.user.do_cartorio:
         raise PermissionDenied
+    if settings.DEMO:
+        acesso = ConsultaTemporariaForm(request.POST)
+        if not acesso.is_valid():
+            return JsonResponse({"erro": "Conecte a Tri7 para consultar."}, status=403)
+    else:
+        config = tri7.conexao(request.user)
+        if not config:
+            raise PermissionDenied
 
     def numero(campo):
         valor = request.POST.get(campo, "").strip()
@@ -127,6 +139,8 @@ def protocolo(request):
     if not n or (request.POST.get("matricula") and not escolha):
         return JsonResponse({"erro": "Informe um número válido."}, status=400)
     try:
+        if settings.DEMO:
+            return JsonResponse(tri7.consultar_api(n, escolha, **acesso.cleaned_data))
         return JsonResponse(tri7.consultar(config, n, escolha))
     except tri7.ErroTri7 as erro:
         return JsonResponse({"erro": str(erro)}, status=erro.status)
@@ -269,12 +283,28 @@ def so_administrador(view):
     return confere
 
 
-@so_administrador
 @never_cache
 @sensitive_post_parameters("segredo", "cliente")
 @require_http_methods(["GET", "POST"])
 def conexao(request):
-    if settings.DEMO or not request.user.do_cartorio:
+    if not request.user.do_cartorio:
+        raise PermissionDenied
+    if request.method == "GET" and settings.DEMO:
+        return nova(request, abrir_conexao=True)
+    if request.method == "POST" and settings.DEMO != (request.POST.get("modo") == "temporario"):
+        raise PermissionDenied
+    if settings.DEMO:
+        form = ConexaoTri7Form(request.POST)
+        if not form.is_valid():
+            return JsonResponse({"erro": next(iter(form.errors.values()))[0]}, status=400)
+        dados = form.cleaned_data
+        try:
+            with tri7.autenticado(dados["url"], (dados["cliente"], dados["segredo"])) as api:
+                token = api.headers["Authorization"].removeprefix("Bearer ")
+                return JsonResponse({"url": dados["url"], "token": token})
+        except tri7.ErroTri7 as erro:
+            return JsonResponse({"erro": str(erro)}, status=erro.status)
+    if not request.user.administra:
         raise PermissionDenied
     atual = tri7.conexao(request.user)
     form = ConexaoTri7Form(

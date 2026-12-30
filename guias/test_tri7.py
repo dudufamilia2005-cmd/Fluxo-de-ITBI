@@ -119,8 +119,36 @@ class MenuConexao(Base):
         self.assertIsNone(tri7.conexao(self.cartorio))
         self.assertNotContains(self.client.get(reverse("nova")), "Buscar na Tri7")
 
+    @override_settings(DEMO=True)
+    @patch("guias.tri7.httpx2.Client")
+    def test_conexao_temporaria(self, cliente):
+        self.client.force_login(self.comum)
+        self.assertContains(self.client.get(reverse("lista")), self.url)
+        self.assertContains(self.client.get(self.url), "Conectar para esta página")
+        api = cliente.return_value.__enter__.return_value
+        api.headers = {}
+        api.post.return_value = tri7.httpx2.Response(200, json={"access_token": "temporario"})
+        r = self.client.post(self.url, self.dados | {"modo": "temporario"})
+        self.assertEqual(r.json(), {"token": "temporario", "url": self.dados["url"].rstrip("/")})
+        self.assertIn("no-store", r["Cache-Control"])
+        self.assertFalse(tri7.ConexaoTri7.objects.exists())
+        self.assertNotIn("temporario", str(dict(self.client.session)))
+        api.get.return_value = tri7.httpx2.Response(200, json={
+            "numero_protocolo": 42, "tipo_protocolo": "protocolo", "situacao": "Ativo",
+            "itens": [], "titulo": "", "adquirente": {"nome": "Ana"}})
+        dados = r.json() | {"protocolo": "42"}
+        consulta = reverse("protocolo")
+        self.assertEqual(self.client.post(consulta, dados).json()["campos"]["adquirente"], "Ana")
+        api.post.assert_called_once()
+        self.assertEqual(self.client.post(consulta, {"protocolo": "42"}).status_code, 403)
+        self.assertEqual(self.client.post(consulta, dados | {"url": "https://example.org"}).status_code, 403)
+        self.client.force_login(self.prefeitura)
+        self.assertEqual(self.client.get(self.url).status_code, 403)
+        self.assertEqual(self.client.post(consulta, dados).status_code, 403)
+
     @patch("guias.tri7.httpx2.Client")
     def test_restricoes(self, cliente):
+        self.assertEqual(self.client.post(self.url, self.dados | {"modo": "temporario"}).status_code, 403)
         for url in ["http://localhost", "https://teste-v2-api.tri7-gsti.com.br.exemplo.org"]:
             self.assertContains(self.client.post(self.url, self.dados | {"url": url}),
                                 "Use o endereço HTTPS")

@@ -1,7 +1,22 @@
 {% extends "base.html" %}
 {% block titulo %}Enviar guia{% endblock %}
 {% block corpo %}
-<form method="post" enctype="multipart/form-data" class="cartao medio">
+{% if temporaria %}
+<details class="cartao medio" id="tri7-temporaria"{% if abrir_conexao %} open{% endif %}>
+  <summary>Conexão com a Tri7 · <span id="estado-tri7">Desconectada</span></summary>
+  <p>As credenciais não serão salvas. A conexão termina ao sair ou recarregar esta página.</p>
+  <p class="aviso demo">A demonstração é compartilhada. Use dados de teste e não envie guias com dados reais.</p>
+  <form method="post" autocomplete="off" action="{% url 'conexao' %}" id="conectar-tri7">
+    {% csrf_token %}
+    <input type="hidden" name="modo" value="temporario">
+    {% for campo in temporaria %}{% include "_campo.html" %}{% endfor %}
+    <button class="principal">Conectar para esta página</button>
+  </form>
+  <p id="aviso-conexao" role="status"></p>
+  <button type="button" id="desconectar-tri7" hidden>Desconectar</button>
+</details>
+{% endif %}
+<form method="post" action="{% url 'nova' %}" enctype="multipart/form-data" class="cartao medio">
   {% csrf_token %}
   <h1>Enviar guia à prefeitura</h1>
   {% if not tri7 and not demonstracao %}
